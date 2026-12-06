@@ -440,19 +440,20 @@ done
 
 # --- page-status -------------------------------------------------------------------------------------------
 W="$H/vault/wiki/concepts"
-page "$W/s1.md" "S1" "old" 'superseded_by: wiki/concepts/s2.md'; sed -i 's/^status: active$/status: superseded/' "$W/s1.md"
+sedi() { sed -i.bak "$1" "$2" && rm -f "$2.bak"; }   # in-place edit that BSD sed (macOS) and GNU sed both take
+page "$W/s1.md" "S1" "old" 'superseded_by: wiki/concepts/s2.md'; sedi 's/^status: active$/status: superseded/' "$W/s1.md"
 page "$W/s2.md" "S2" "new"
-page "$W/r1.md" "R1" "old" 'superseded_by: wiki/concepts/r2.md'; sed -i 's/^status: active$/status: superseded/' "$W/r1.md"
-page "$W/r2.md" "R2" "mid" 'superseded_by: wiki/concepts/r3.md'; sed -i 's/^status: active$/status: superseded/' "$W/r2.md"
-page "$W/r3.md" "R3" "gone"; sed -i 's/^status: active$/status: retracted/' "$W/r3.md"
-page "$W/m1.md" "M1" "old" 'superseded_by: wiki/concepts/nowhere.md'; sed -i 's/^status: active$/status: superseded/' "$W/m1.md"
+page "$W/r1.md" "R1" "old" 'superseded_by: wiki/concepts/r2.md'; sedi 's/^status: active$/status: superseded/' "$W/r1.md"
+page "$W/r2.md" "R2" "mid" 'superseded_by: wiki/concepts/r3.md'; sedi 's/^status: active$/status: superseded/' "$W/r2.md"
+page "$W/r3.md" "R3" "gone"; sedi 's/^status: active$/status: retracted/' "$W/r3.md"
+page "$W/m1.md" "M1" "old" 'superseded_by: wiki/concepts/nowhere.md'; sedi 's/^status: active$/status: superseded/' "$W/m1.md"
 out="$(cd "$H" && CLAUDE_PROJECT_DIR="$H" hg page-status wiki/concepts/s1.md vault/wiki/concepts/r1.md r3 wiki/concepts/m1.md wiki/concepts/nowhere.md s2)"; rc=$?
 exp="$(printf 'status\twiki/concepts/s1.md\tsuperseded\twiki/concepts/s2.md\nstatus\twiki/concepts/r1.md\tsuperseded\t\nstatus\twiki/concepts/r3.md\tretracted\t\nstatus\twiki/concepts/m1.md\tsuperseded\t\nstatus\twiki/concepts/nowhere.md\tmissing\t\nstatus\twiki/concepts/s2.md\tactive\t')"
 t '[ $rc -eq 0 ] && [ "$out" = "$exp" ]' "page-status: superseded to active, a chain to a retracted page, retracted, to a missing page, missing, active" "$rc
 $out"
 i=1; prev=""
 while [ $i -le 7 ]; do
-  page "$W/c$i.md" "C$i" "link $i" "superseded_by: wiki/concepts/c$((i+1)).md"; sed -i 's/^status: active$/status: superseded/' "$W/c$i.md"
+  page "$W/c$i.md" "C$i" "link $i" "superseded_by: wiki/concepts/c$((i+1)).md"; sedi 's/^status: active$/status: superseded/' "$W/c$i.md"
   i=$((i+1))
 done
 page "$W/c8.md" "C8" "end"
