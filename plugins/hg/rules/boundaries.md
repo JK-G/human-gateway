@@ -20,7 +20,7 @@ files here. The list lives in `.claude/hg.json` as `forbiddenWritePaths`; the de
 `node -e`, `sh -c`) or generated scripts that write into one.
 
 **Git hygiene.** Move tracked files with `git mv`, never into a private folder (`vault/raw/`, `vault/inbox/`,
-`vault/daily/`, `intake/`, `.gateway/`); a file enters `vault/raw/` only through `hg-tool raw-add`. Never
+`vault/daily/`, `vault/threads/`, `intake/`, `.gateway/`); a file enters `vault/raw/` only through `hg-tool raw-add`. Never
 `git add --force`, never `git clean`, never `git stash --all`, never `git update-index`: each of them puts a
 person's own files into git or deletes them, and they have no other copy. Never force push. Never skip hooks.
 

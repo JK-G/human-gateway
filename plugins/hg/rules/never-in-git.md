@@ -24,7 +24,7 @@ runs the scan and checks for private files, names of source files, the departmen
 lines, hidden text and copied runs), and the scan in CI on the host (`hg-tool scan`). Nothing stops a commit made
 with git directly; then only CI scans it, after the push. With
 `--git` the scan also reports any tracked file in a private folder (`vault/raw/`, `vault/inbox/`, `vault/daily/`,
-`intake/`, `.gateway/`). A company adds its own addresses and patterns under `scan.allow` and `scan.patterns` in
+`vault/threads/`, `intake/`, `.gateway/`). A company adds its own addresses and patterns under `scan.allow` and `scan.patterns` in
 `.claude/hg.json`. The scan catches secrets, contact data and private files reliably. Neither the scan nor any
 other check can judge points 3 to 5, or whether a page carries too much of a person's own file: the agent checks
 that when it reads a source, and that check is not deterministic.

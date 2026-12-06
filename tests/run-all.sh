@@ -24,6 +24,9 @@ ROOT="$(cd "$HERE/.." && pwd)"
 PASS=0; FAIL=0; FAILED=""
 LOGDIR="$(mktemp -d "${TMPDIR:-/tmp}/kit-tests.XXXXXX")"
 trap 'rm -rf "$LOGDIR"' EXIT
+# Which folders are recorded in threads: one folder per run, never the person's own (~/.cache/hg).
+export HG_RECORD_DATA="$LOGDIR/record"
+if command -v cygpath >/dev/null 2>&1; then HG_RECORD_DATA="$(cygpath -m "$HG_RECORD_DATA")"; fi   # native form for Python
 
 TESTS="$(find "$HERE" -type f -name 'test-*.sh' | sort)"
 [ -n "$TESTS" ] || { echo "run-all: no tests found under $HERE"; exit 0; }
@@ -32,7 +35,8 @@ while IFS= read -r t; do
   rel="${t#"$ROOT"/}"
   [ -n "$FILTER" ] && case "$rel" in *"$FILTER"*) ;; *) continue;; esac
   log="$LOGDIR/$(printf '%s' "$rel" | tr '/' '_').log"
-  ( cd "$ROOT" && KIT_ROOT="$ROOT" CLAUDE_PROJECT_DIR="$ROOT" bash "$t" ) > "$log" 2>&1
+  # </dev/null: a suite must not inherit the list of the remaining suites on stdin (a hook reads stdin).
+  ( cd "$ROOT" && KIT_ROOT="$ROOT" CLAUDE_PROJECT_DIR="$ROOT" bash "$t" ) < /dev/null > "$log" 2>&1
   rc=$?
   if [ "$rc" -eq 0 ]; then
     PASS=$((PASS + 1)); echo "PASS  $rel"

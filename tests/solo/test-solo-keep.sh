@@ -420,8 +420,12 @@ route="$(printf '%s\n' "$ss" | grep 'any language')"
 has "$route" 'call hg:keep with the Skill tool, without asking where it goes' && has "$route" 'dokończ zapisane' && has "$route" 'put it in intake/' \
   && ok "the shared routing line sends zapisz to hg:keep and a batch to intake/" || bad "the shared routing line sends zapisz to hg:keep" "$route"
 grep -qF '| say "zapisz", or `/hg:keep` | Keep a note, a link or a file in one step |' "$PLUGIN/templates/workspace/CLAUDE.md" && ok "the workspace map names hg:keep" || bad "the workspace map names hg:keep"
-t 'git -C "$REPO_ROOT" diff --quiet -- plugins/hg/tools/kit_registry.py plugins/hg/tools/gate.py plugins/hg/tools/notify.py plugins/hg/tools/canonicalize.py plugins/hg/tools/scan.py' \
-  "the five tools CI copies are unchanged"
+# kit_registry.py and scan.py gained the threads folder as a private folder (a shared folder updates its copies
+# with /hg:setup --update); the other three stay as they were, and none of the five imports a threads module.
+t 'git -C "$REPO_ROOT" diff --quiet -- plugins/hg/tools/gate.py plugins/hg/tools/notify.py plugins/hg/tools/canonicalize.py' \
+  "three of the tools CI copies are unchanged"
+t '! grep -nE "^[[:space:]]*(import|from)[[:space:]]+(thread_|threads|record|history|usage|wiki_graph)" "$PLUGIN"/tools/kit_registry.py "$PLUGIN"/tools/gate.py "$PLUGIN"/tools/notify.py "$PLUGIN"/tools/canonicalize.py "$PLUGIN"/tools/scan.py' \
+  "no tool CI copies imports a threads module"
 
 echo "solo-keep: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

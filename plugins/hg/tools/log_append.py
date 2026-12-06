@@ -38,7 +38,7 @@ import kit_registry as kr  # noqa: E402
 
 OPS = set(("ingest rejected_ingest_scope lint query file_back dedup memory_distill supersede archive gc "
            "conflict heartbeat routine_run routine_failed playbook_run task_create task_done task_blocked "
-           "notify init gate_new gate_approve").split())
+           "notify init gate_new gate_approve retract restore").split())
 STATUSES = {"applied", "queued", "skipped", "failed", "blocked"}
 VALUE_FLAGS = {"--op": "op", "--agent": "agent", "--project": "project", "--status": "status",
                "--inputs": "inputs", "--outputs": "outputs", "--note": "note"}
@@ -165,36 +165,28 @@ def rotate(log, root, limit):
         fh.write(line + "\n")
 
 
-def main(argv):
-    kr.stdio_utf8()
-    if any(a in ("-h", "--help") for a in argv):
-        print(__doc__, file=sys.stderr)
-        return 2
-    try:
-        o = parse(argv)
-    except ValueError as exc:
-        return fail(str(exc), 2)
-    if not o["op"] or not o["agent"]:
-        return fail("--op and --agent are required", 2)
-    if re.search(r"[^a-z0-9_]", o["op"]):
-        return fail("op must be snake_case", 2)
-    if not o["custom"] and o["op"] not in OPS:
-        return fail("unknown op '%s' (see vault/schema.md; --allow-custom-op to force)" % o["op"], 2)
-    if o["status"] not in STATUSES:
-        return fail("bad --status '%s'" % o["status"], 2)
-
-    root = kr.kit_root()
-    conf = kr.load_conf(root)
+def append(root, conf, op, agent, project="cross", status="applied", inputs="", outputs="", note="", custom=False):
+    """Append one line to the log of the folder at root. Returns (0, "") or (exit code, message). Used by main and
+    by tools that write the log themselves (thread undo writes retract and restore)."""
+    if not op or not agent:
+        return 2, "--op and --agent are required"
+    if re.search(r"[^a-z0-9_]", op):
+        return 2, "op must be snake_case"
+    if not custom and op not in OPS:
+        return 2, "unknown op '%s' (see vault/schema.md; --allow-custom-op to force)" % op
+    if status not in STATUSES:
+        return 2, "bad --status '%s'" % status
+    root = Path(root)
     log = root / conf["LOG_FILE"]
     limit = int(conf["LOG_ROTATE_BYTES"])
     lock = root / ".claude" / "state" / "locks" / "log.lock"
     lock.parent.mkdir(parents=True, exist_ok=True)
     log.parent.mkdir(parents=True, exist_ok=True)
-    line = build_line(o["op"], o["agent"], o["project"], o["status"], scrub_list(root, conf, o["inputs"]),
-                      scrub_list(root, conf, o["outputs"]), scrub(root, conf, o["note"]))
+    line = build_line(op, agent, project, status, scrub_list(root, conf, inputs),
+                      scrub_list(root, conf, outputs), scrub(root, conf, note))
 
     if not take_lock(lock):
-        return fail("lock busy (%s), giving up after about 5 s" % lock, 1)
+        return 1, "lock busy (%s), giving up after about 5 s" % lock
     try:
         if log.exists() and log.stat().st_size > limit:
             rotate(log, root, limit)
@@ -204,10 +196,26 @@ def main(argv):
             last = fh.read().rstrip("\n").rsplit("\n", 1)[-1]
         json.loads(last)
     except (OSError, ValueError) as exc:
-        return fail("write failed: %s" % exc, 1)
+        return 1, "write failed: %s" % exc
     finally:
         os.rmdir(lock)
-    return 0
+    return 0, ""
+
+
+def main(argv):
+    kr.stdio_utf8()
+    if any(a in ("-h", "--help") for a in argv):
+        print(__doc__, file=sys.stderr)
+        return 2
+    try:
+        o = parse(argv)
+    except ValueError as exc:
+        return fail(str(exc), 2)
+    root = kr.kit_root()
+    conf = kr.load_conf(root)
+    code, message = append(root, conf, o["op"], o["agent"], o["project"], o["status"], o["inputs"], o["outputs"],
+                           o["note"], o["custom"])
+    return fail(message, code) if code else 0
 
 
 if __name__ == "__main__":

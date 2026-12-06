@@ -18,6 +18,7 @@ vault/
   journal/            append-only session journal (SessionEnd hook), never hand-edited
   projects/<slug>/    CLAUDE.md, PRD.md (authoritative), planning/ (drafts)
   daily/              YYYY-MM-DD.md notes from /hg:today and /hg:dayend, personal and outside git
+  threads/            where each topic stands and what is next, with a log (hg-tool thread). Private, never in git
   index.md            generated router (hg-tool index)
   log.jsonl           machine op log (append through hg-tool log only)
   schema.md           constitution: frontmatter, type registry, ingest map, triage, log ops
@@ -60,6 +61,8 @@ after the person's own yes in this session. Nothing enforces this.
 - Never auto-edit `snapshot` pages, PII stubs, `PRD.md`, `planning/`, `daily/`.
 - `raw/`, `inbox/` and `daily/` never enter git, and no tracked file names a file in them. A page cites a raw file
   by its source reference, which shows only its kind and date.
+- No page names a thread card.
+- `threads/` is written only by hg's tools and by the person.
 - Full rules: the plugin's `boundaries.md`, whose path is printed at session start.
 
 ## Project detection

@@ -127,12 +127,12 @@ for vault in ("vault", "kb", "notes/vault"):
     conf = dict(kr.DEFAULTS, VAULT_DIR=vault)
     assert kr.private_prefixes(conf) == scan.private_prefixes(vault), vault
     assert kr.kept_files(conf) == scan.kept_files(vault), vault
-    probes = ["%s/raw/a/meetings/x.md" % vault, "%s/RAW/x.md" % vault.upper(), "%s/inbox/n.md" % vault, "%s/daily/d.md" % vault,
+    probes = ["%s/raw/a/meetings/x.md" % vault, "%s/RAW/x.md" % vault.upper(), "%s/inbox/n.md" % vault, "%s/daily/d.md" % vault, "%s/threads/t.md" % vault,
               "intake/x.xlsx", ".gateway/plans/p.json", "%s/wiki/a.md" % vault, "gates/a.md", "intake/README.md",
               "%s/raw/README.md" % vault, "%s/inbox/_template.md" % vault, "%s/daily/README.md" % vault, "intakes/x.md"]
     for p in probes:
         assert kr.is_private(p, conf) == scan.is_private(p, vault), (vault, p)
-assert kr.private_prefixes() == ["vault/raw/", "vault/inbox/", "vault/daily/", "intake/", ".gateway/"]
+assert kr.private_prefixes() == ["vault/raw/", "vault/inbox/", "vault/daily/", "vault/threads/", "intake/", ".gateway/"]
 assert kr.kept_files() == ["vault/raw/README.md", "vault/inbox/_template.md", "vault/daily/README.md", "intake/README.md"]
 print("ok")
 PY

@@ -158,7 +158,7 @@ rm -f "$W/vault/projects/acme-notes/context-map.md" "$W/vault/journal/2026-11-07
 Q="$TMP/plain"; mkdir -p "$Q"
 out="$(CLAUDE_PROJECT_DIR="$Q" hg dashboard 2>&1)"; rc=$?
 t '[ $rc -eq 0 ] && [ -z "$out" ] && [ ! -e "$Q/DASHBOARD.md" ]' "dashboard is silent outside a department repo" "$out"
-grep -c 'hg-tool\\" dashboard' "$PLUGIN/hooks/hooks.json" | grep -q '^2$' && ok "dashboard is on SessionStart and Stop" || bad "dashboard is on SessionStart and Stop"
+grep -c 'hg-tool\\" dashboard' "$PLUGIN/hooks/hooks.json" | grep -q '^1$' && grep -c 'hg-tool\\" stop' "$PLUGIN/hooks/hooks.json" | grep -q '^1$' && ok "dashboard is on SessionStart and stop (which renders it) on Stop" || bad "dashboard is on SessionStart and stop (which renders it) on Stop"
 
 # --- a new approval keeps the old one ---------------------------------------------------------
 first="$(cat "$W/gates/pricing.lock.json" | $PY -c 'import json,sys; print(json.dumps(json.load(sys.stdin)["approvals"][0],sort_keys=True))')"

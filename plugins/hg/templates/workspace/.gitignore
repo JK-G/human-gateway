@@ -12,6 +12,9 @@ vault/inbox/*
 DASHBOARD.md
 .gateway/
 
+# Threads are private to the person (vault/threads/ also holds its own .gitignore)
+vault/threads/
+
 # Python leaves these when a tool in .github/hg/ is run by hand
 __pycache__/
 *.pyc

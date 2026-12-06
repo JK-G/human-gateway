@@ -134,7 +134,10 @@ def main():
 
     root = kr.kit_root()
     conf = kr.load_conf(root)
-    prefix = named_prefix(text, conf["FORBIDDEN_WRITE_PATHS"].split())
+    # The thread folder is added after the value of hg.json: a card or a log is written only by hg-tool thread.
+    threads = conf["VAULT_DIR"].replace("\\", "/").strip("/") + "/threads/"
+    prefixes = conf["FORBIDDEN_WRITE_PATHS"].split()
+    prefix = named_prefix(text, prefixes + ([threads] if threads not in prefixes else []))
     if prefix:
         return deny("this PowerShell command names '%s', a protected folder. A PowerShell command cannot be checked "
                     "well enough here to tell a read from a write. To read a file there use the Read tool; for "

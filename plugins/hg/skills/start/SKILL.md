@@ -29,7 +29,7 @@ for permission.
    before): start `hg:today` with the Skill tool and stop.
 4. No `project` line yet: ask **S2** in the chat, then run `hg-tool setup --personal --focus '<their answer>'`,
    alone in its Bash call.
-5. Copy every `say` line of both runs, in order.
+5. Copy every `say` line of both runs, in order. When this run set the folder up, add **S11**.
 6. Follow the `context` lines the tool printed for the rest of this session: they are this folder's rules, the
    same rules a new session gets at its start.
 
@@ -42,6 +42,7 @@ for permission.
 | S8 | Na tym komputerze brakuje programu Python, a bez niego to nie działa. Poproś o jego instalację osobę, która zajmuje się Twoim komputerem, albo napisz /hg:setup, a pomogę go zainstalować. | Python is missing on this computer, and this does not work without it. Ask the person who looks after your computer to install it, or type /hg:setup and I will help install it. |
 | S10a | **Nie, otworzę tamten folder.** | **No, I will open that folder.** |
 | S10b | **Tak, załóż drugie tutaj.** | **Yes, set up a second one here.** |
+| S11 | Na razie zapisuję w Twoich wątkach tylko sesje z tego folderu. Napisz „zapisuj wszystkie sesje” albo „zapisuj też folder …”, jeśli chcesz to zmienić. | For now I record in your threads only the sessions in this folder. Write "record every session" or "record the folder ... too" if you want to change that. |
 
 ## Rules
 

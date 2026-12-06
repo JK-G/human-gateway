@@ -16,6 +16,7 @@ DEFAULTS = {  # applied when hg.json lacks a key
     "TIMEZONE": "UTC", "WORKDAYS": "1-5", "CHEAP_MODEL": "sonnet", "ADVISOR_MODEL": "opus",
     "LOG_ROTATE_BYTES": "512000", "MAX_MD_LINES": "280", "MAX_MEMORY_LINE_CHARS": "300",
     "SOURCE_CHECK_DAYS": "7", "MESSENGER": "",
+    "THREADS_RECORD": "true", "THREADS_CONTEXT_MAX": "25", "THREADS_HISTORY_DAYS": "90", "THREADS_USAGE_MINUTES": "5",
 }
 CONFIG_PARTS = (".claude", "hg.json")
 EXPECTED_SCHEMA_VERSION = 1
@@ -29,6 +30,8 @@ JSON_NESTED = {
     "limits": {"logRotateBytes": "LOG_ROTATE_BYTES", "maxMdLines": "MAX_MD_LINES",
                "maxMemoryLineChars": "MAX_MEMORY_LINE_CHARS"},
     "gates": {"sourceCheckDays": "SOURCE_CHECK_DAYS"},
+    "threads": {"record": "THREADS_RECORD", "contextMax": "THREADS_CONTEXT_MAX", "historyDays": "THREADS_HISTORY_DAYS",
+                "usageEveryMinutes": "THREADS_USAGE_MINUTES"},
 }
 TEMPORAL = ("living", "snapshot")
 STATUS = ("active", "superseded", "retracted")
@@ -156,7 +159,7 @@ def _vault(conf):
 def private_prefixes(conf=None):
     """Repo-relative folders that hold a person's own files: never tracked, never named in tracked text."""
     v = _vault(conf)
-    return ["%s/raw/" % v, "%s/inbox/" % v, "%s/daily/" % v, "intake/", ".gateway/"]
+    return ["%s/raw/" % v, "%s/inbox/" % v, "%s/daily/" % v, "%s/threads/" % v, "intake/", ".gateway/"]
 
 
 def kept_files(conf=None):
@@ -178,9 +181,11 @@ def is_private(rel, conf=None):
 
 
 def private_path_patterns(conf=None):
-    """The two patterns of a path into a private folder as text: a raw file (vault-relative or repo-relative)
-    and a file in intake/ or the inbox. Used by validate-plan, the log and the publish check. A path written
-    with \\ is the same path: on Windows it is how a path is often written."""
+    """The three patterns of a path into a private folder as text: a raw file (vault-relative or repo-relative),
+    a file in intake/ or the inbox, and a thread card or log (<vault>/threads/<id>.md, <vault>/threads/log/<id>.jsonl,
+    the same after ../, or the wikilink [[threads/<id>). A bare threads/x.md is not matched: the word is too common.
+    Used by validate-plan, the log and the publish check. A path written with \\ is the same path: on Windows it
+    is how a path is often written."""
     sep = r"[/\\]"
     v = sep.join(re.escape(part) for part in _vault(conf).split("/"))
     raw = re.compile(r"(?<![A-Za-z0-9_-])(?:%s%s)?raw%s[a-z0-9-]+%s(?:%s)%s[^\s\"'`)\]|<>]+"
@@ -188,7 +193,9 @@ def private_path_patterns(conf=None):
     # A name in intake/ or the inbox may hold spaces, as people name files: it runs to the first suffix on the line.
     other = re.compile(r"(?<![A-Za-z0-9_./\\-])(?:intake|(?:%s%s)?inbox)%s(?!README\.md|_template\.md)"
                        r"[^\s\"'`)\]|<>/\\][^\n\r\"'`|<>/\\]{0,119}?\.[A-Za-z0-9]{1,6}\b" % (v, sep, sep))
-    return raw, other
+    thread = re.compile(r"(?<![A-Za-z0-9_-])(?:(?:%s%s|\.\.%s)threads%s(?:log%s)?[a-z0-9][a-z0-9-]{0,47}\.(?:md|jsonl)"
+                        r"|\[\[threads%s[a-z0-9][a-z0-9-]{0,47})" % (v, sep, sep, sep, sep, sep))
+    return raw, other, thread
 
 
 def names_private_path(text, conf=None):

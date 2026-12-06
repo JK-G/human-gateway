@@ -20,14 +20,15 @@ To start, follow [QUICKSTART.md](QUICKSTART.md) (in Polish): its first part is t
 | `/hg:init` | Reads `intake/` and pasted links, writes a context map, asks at most 5 questions, drafts wiki pages and gates, then hands over to `/hg:publish`. In a personal folder it asks nothing about readers, drafts no gate and hands over to nothing. |
 | `/hg:today`, `/hg:dayend` | Start and end of the day. `/hg:today` also refreshes the marks of the outside sources the session can read. |
 | `/hg:import-source`, `/hg:ingest` | Bring a source into `vault/raw/` on this computer and turn it into wiki pages, also on this computer, through a validated change plan. |
-| `/hg:wiki-query` | Asks the wiki a question. |
+| `/hg:wiki-query` | Asks the wiki a question. It leaves out pages that were withdrawn or replaced by another. |
+| `/hg:thread` | Keeps your threads: where each topic stands and what is next. Claude calls it when a session leaves a lasting trace, and when you ask where a topic stands ("na czym stanęliśmy"), want to return to one ("wróć do ..."), undo an entry ("cofnij") or change which folders are recorded. |
 | `/hg:gate` | Creates, lists and approves gates, and adds or removes their outside sources. In a personal folder it says that approvals belong to sharing, which is not available there yet. |
 | `/hg:publish` | Checks what changed, writes a private preview of exactly what goes out and what was left out, and commits on your own yes. `withdraw <page>` takes a published page out. In a personal folder it says, in one sentence, that sharing from a personal folder is not available yet. |
 | `/hg:doctor` | Checks the workspace. |
 
 ## Your own files
 
-Five folders stay on your computer and outside git: `intake/` (what you drop in for `/hg:init`), `vault/inbox/` (notes and files waiting to come in), `vault/raw/` (the sources brought in), `vault/daily/` (daily notes) and `.gateway/` (the tools' working files: previews, left-out reports, change plans). The template's `.gitignore` keeps them out. `hg-tool raw-add`, the only writer of `vault/raw/`, refuses when git does not ignore its destination, and `hg-tool scan --git`, on your computer and in CI, reports any tracked file in these folders as `private`.
+Six folders stay on your computer and outside git: `intake/` (what you drop in for `/hg:init`), `vault/inbox/` (notes and files waiting to come in), `vault/raw/` (the sources brought in), `vault/daily/` (daily notes), `vault/threads/` (your [threads](#threads)) and `.gateway/` (the tools' working files: previews, left-out reports, change plans, session records, earlier versions of pages). The template's `.gitignore` keeps them out; `vault/threads/` also holds its own `.gitignore`, so it stays out in a shared folder made by an older plugin too. `hg-tool raw-add`, the only writer of `vault/raw/`, refuses when git does not ignore its destination, and `hg-tool scan --git`, on your computer and in CI, reports any tracked file in these folders as `private`.
 
 A page cites a source by a reference such as `src:meetings:2026-01-15:3fa94c1e`: the kind, the date and 8 hex digits of the file's sha256. It is computed from the file, so no list of references is kept anywhere. On your computer, `hg-tool raw-ref --say <ref>` says where the file is. A colleague who asks where a page comes from is told that the source is private, with its kind and date. They also hear that the file stayed with the person who brought it in, and that the page's change history shows who published the page. No path is shown.
 
@@ -111,6 +112,97 @@ guard still protect the source files and the gates. A personal folder also has a
 `CLAUDE.md` and `vault/wiki/memory/index.md`, which `/hg:dayend` updates, are written without a prompt in both
 modes, though Claude takes both as instructions: the folder's `CLAUDE.md` imports the memory index into every session. Whether Claude Code applies rules written during a session
 before the app is reopened was not checked here.
+
+## Threads
+
+A thread says where one topic stands and what comes next. It is an index, not a container: a card with a short
+State and a list of next steps, and a log whose entries point to where the work is (a wiki page, a file, a link, a
+session). It never copies a page, so it cannot turn into a second version of what the wiki says. Threads work the
+same way in a personal and in a shared folder, and in both they are private: they stay on your computer and out of
+git.
+
+- Hooks record each session without the model: when it started, which files it changed, its title and its raw
+  usage counters, read from Claude Code's conversation file.
+- The session rule sends Claude to `/hg:thread` when a session leaves a lasting trace (a file changed, a page
+  written, a decision made), or when you name a topic, ask where it stands or want to return to it. A question
+  alone starts no thread.
+- Claude runs `hg-tool thread find` with the topic in your words. With one match it adds the entry there and says
+  nothing. With several it asks which one. With none it creates a thread and tells you in one sentence, which you
+  can answer to join it with another thread.
+- Sessions that changed files and reached no thread wait in a queue for 14 days. `/hg:today`, `/hg:dayend` and
+  `DASHBOARD.md` say how many there are, and "przypisz sesje" ("sort my sessions") goes through them one at a time.
+- `/hg:today` and `DASHBOARD.md` list the live threads, newest first, with their next step. At session start Claude
+  gets the same list (at most `threads.contextMax`, 25 by default); in a folder outside the hg folder only the
+  threads of that folder.
+- `hg-tool thread start <thread>` prints a `claude` command and a `claude-cli://` link that opens a terminal with
+  the prompt filled in. It launches nothing: you start the session with your own Enter. The new session reads the
+  thread's current brief first, and again each time it is resumed, because a copy in its system prompt would go
+  stale. Earlier conversations of the thread that are still on this computer are listed with their
+  `claude --resume` commands.
+
+Who decides. Claude may create a thread, add entries, rewrite its State, add and tick subtasks, and set the stage
+`now` or a field that a person did not set last. Any other stage, a rename, a join, removing a subtask or another
+name, an undo and every change of what is recorded need `--by person`, which Claude adds only after your word. You
+may edit a card in any editor; the next `hg-tool thread` command logs your change as a hand edit. Claude may not:
+the write guard and the Bash and PowerShell guards stop it.
+
+Undo at the source. Before Claude's file tools change a page under `vault/wiki/` or `vault/projects/`, the write
+guard saves the page as it was. An entry logged with `--made <page>` names that earlier version.
+`hg-tool thread undo <entry> --by person` first says what will change and what depends on the page, and on your
+yes restores the earlier version, or sets `status: retracted` on a page the session created. Nothing is deleted,
+and the undo is an entry of its own, so it can be undone too. An entry that only points to something is unlinked;
+the file or link it names is not touched. `/hg:wiki-query` checks the pages it found with `hg-tool page-status`,
+leaves out retracted pages and follows `superseded_by` to the page that replaced one.
+
+Which sessions are recorded:
+
+- With nothing set, only sessions in an hg folder, each into that folder.
+- `/hg:thread` changes it for the whole computer through `hg-tool thread scope`: `home` names the hg folder that
+  keeps the threads of sessions in other folders, `link <folder>` adds a folder, `linked` records only the hg folder
+  and the linked ones, `all` records every session on the computer and first asks which folders to leave out and
+  which never to record. `exclude <folder>` leaves a folder out and deletes its session records. `never <folder>`
+  adds a folder that is never recorded again: no command takes it off that list. A path that ends in `*` also
+  covers the folders beside it whose name starts the same way, such as a worktree or a copy.
+- The first session in a folder that is newly recorded starts with one sentence that says so and how to leave the
+  folder out ("nie zapisuj tego folderu").
+- A run with no person (`claude -p`, a scheduled task) gets no thread rule, keeps a small record of its own and is
+  never listed. Subagents and workflow agents count as part of the session that started them.
+- `"threads": {"record": false}` in `.claude/hg.json` turns recording off for that folder: no session records and
+  no earlier versions of pages.
+
+| Command | What it does |
+|---|---|
+| `hg-tool thread new`, `find`, `log`, `attach` | Create a thread; find one by its title, another name, a page, a phrase, a folder or a tag; add an entry; attach a session |
+| `hg-tool thread state`, `stage`, `sub`, `rename`, `alias`, `set`, `merge` | Change the card. `merge` joins one thread into another and moves or deletes nothing |
+| `hg-tool thread list`, `show`, `brief`, `start` | Read threads. `brief` is what a session reads; `start` prints how to begin a session in a thread |
+| `hg-tool thread sessions` | The recorded sessions. `--no-thread` is the queue; `--dismiss <id> --by person` takes a session out of it |
+| `hg-tool thread scope` | Which folders this computer records |
+| `hg-tool thread undo`, `depends`, `forget` | Undo an entry; list what depends on a page; delete the saved earlier versions of a page |
+| `hg-tool page-status <page>...` | Whether a page is active, superseded or retracted, and the page to use instead |
+
+The commands print tab-separated lines, then `say` lines that `/hg:thread` copies to you word for word. Exit 0 is
+done, 1 refused, 2 a wrong command line.
+
+| File | What it holds |
+|---|---|
+| `vault/threads/<id>.md` | The card. You may edit it; the tools keep the keys they do not know |
+| `vault/threads/log/<id>.jsonl` | The log, one entry per line, only appended to |
+| `.gateway/sessions/` | One record per session, the lines the hooks append, and the usage rows. Moved to `archive/` 60 days after a session ended, never deleted |
+| `.gateway/history/` | The earlier versions of pages: an index and the saved copies |
+| `.gateway/threads/` | The copy of each card as the tool last wrote it (to see a hand edit), the start files, the lock and the cache of the queue of sessions with no thread |
+| `~/.cache/hg/record-scope` | Per computer: home, the mode, and the linked, left-out and never-recorded folders. `HG_RECORD_DATA` moves this folder; hooks and commands read the same one |
+| `~/.cache/hg/record-seen`, `~/.cache/hg/beat/` | The folders already told that they are recorded, and the time of the last Stop per outside folder |
+
+`vault/threads/` is a private folder for the scanner and the publish check, and a page that names a card's path is
+refused like one that names a raw file. `/hg:doctor` reports an error when git does not ignore it. Settings in
+`.claude/hg.json`, all optional: `threads.record` (`true`), `threads.contextMax` (`25`), `threads.historyDays`
+(`90`, how long an earlier version no entry names is kept) and `threads.usageEveryMinutes` (`5`, the least time
+between two reads of the conversation file at Stop).
+
+The usage counters are kept per model message: the model, the tokens by kind (input, cache writes for 5 minutes
+and for 1 hour, cache reads, output) and the time, counted once per message id. A prompt you typed adds one row
+with its time and no text. No message text, prompt or tool result is stored, no price is computed, and no command
+shows these numbers yet.
 
 ## Publishing
 
@@ -237,7 +329,9 @@ Publishing:
 
 A personal folder:
 
-- It has no history and no undo of a page. A source file never changes; a page can be overwritten.
+- It has no change history of a page. A source file never changes; a page can be overwritten. An earlier version
+  is saved only when Claude's file tools changed the page, and it comes back only by undoing the thread entry that
+  logged the change (see Threads below).
 - The privacy sentence setup prints ("hg keeps everything in this folder and sends it nowhere") says what hg's
   tools do. It does not promise that the files never leave the computer, and hg does not know where the folder is
   stored: a folder under a synced folder is copied by that service, and setup says so only for the cases it can see
@@ -262,8 +356,8 @@ A personal folder:
   let Claude write pages, a project's `CLAUDE.md`, `vault/wiki/memory/index.md` and the working files without
   asking each time, though Claude takes the project's `CLAUDE.md` and the memory index as instructions. A personal folder still
   asks before `vault/CLAUDE.md`, `vault/schema.md` and `vault/cleaning.md` change. A page overwritten by mistake is
-  not asked about, and in a personal folder no history brings it back. The deny rules for `vault/raw/` and `gates/`
-  still win.
+  not asked about, and in a personal folder only a thread entry that logged the change brings it back. The deny
+  rules for `vault/raw/` and `gates/` still win.
 - How many permission prompts the first session shows in the desktop app, and whether rules written into
   `.claude/settings.json` during that session apply before the app is reopened, was not checked.
 - On Windows the plugin needs Git for Windows in every mode: the hooks and `hg-tool` run in its bash. Without git
@@ -281,6 +375,86 @@ A personal folder:
 - The page comes after the confirmation and can take minutes. A page that was not written shows as "no page yet"
   until the person asks to finish what was kept.
 - Which command the librarian types, and which cleaning rules it applies, rest on instructions to a model.
+
+Threads, who did what:
+
+- `--by person` is a declaration, as `via` is on a gate. In an hg folder the settings template allows every
+  `hg-tool` command but `hg-tool thread scope`, which asks first, so an undo runs with no prompt on the model's
+  word. A folder set up before this rule gets it from `/hg:setup --update`; until then a change of what is recorded
+  runs with no prompt too.
+- When a command knows no session of its own (no `CLAUDE_CODE_SESSION_ID` or `HG_SESSION_ID`, as in a PowerShell
+  tool command), `--session` on `attach` and `log` counts as its own session. An agent there can attach or log for
+  another session without `--by person`.
+- A field counts as set by a person when the newest entry that changed it is a person's. The entry that creates a
+  thread changes no field, so values given in `new --by person`, or on a card a person made by hand, are not
+  protected: an agent's `stage now` on a card the person created at stage `later` succeeds.
+- A difference on disk is taken as the person's hand edit. An edit by another program, or by a session in another
+  folder (where hg's guards do not run), is logged as a hand edit too.
+- A card file renamed by hand is a new thread and its old log is left behind. A log edited by hand is not noticed.
+
+Threads, what is recorded:
+
+- Whether a person is there is read from `CLAUDE_CODE_ENTRYPOINT` and `CLAUDE_CODE_SESSION_ATTENDED`, and a
+  command finds its session through `CLAUDE_CODE_SESSION_ID`. Claude Code does not document any of the three. The
+  conversation file then decides what kind of session it was.
+- The conversation file's format is internal to Claude Code and changes between versions. It is read defensively:
+  a changed shape means missing counters or titles, not an error. Claude Code deletes these files after 30 days by
+  default, which is why the log keeps one-sentence summaries and `start` lists only the conversations still here.
+- Nothing depends on SessionEnd, which has 1.5 seconds for all hooks and is not known to fire when a window is
+  killed. A session with no activity for 12 hours is ended by the sweep at a later Stop.
+- Outside an hg folder the files a session changed are read from its conversation file at Stop, at most every 10
+  minutes, so the record lags behind. Claude Code asks before each `hg-tool thread` call there until the person adds
+  the allow rule that `scope link` prints; hg writes no settings file.
+- A folder beside a never or left-out folder (a worktree, a copy) is covered only when the line ends in `*`.
+- `never` covers the sessions started in that folder and the names of files in it. A session started elsewhere
+  that wrote a file there with Claude's file tools keeps no title and is listed nowhere. What a session started
+  elsewhere read or ran there (Read, Bash) is not seen, so its title may still be about that folder. Putting a
+  folder on the list later deletes its session records; entries that threads already hold stay.
+- `scope never` refuses a folder that is not on the disk, because no command takes a never line off. `exclude`,
+  `link` and `all --exclude` take one with a warning.
+- A session that was already open when its folder became recorded is recorded from its next start or resume.
+- In a folder that is not recorded (left out, or never linked) the write commands of `hg-tool thread` need
+  `--by person`, and a new thread does not name that folder. An hg folder that is itself left out or never recorded
+  saves no earlier versions of pages and gets no thread rule.
+- A resumed or forked session's conversation file starts with a copy of the earlier session's lines. They keep the
+  earlier session's id and are counted only in that session's record.
+- Outside an hg folder, folder names are matched in bash. On Windows and macOS the match ignores case under a
+  UTF-8 locale (set to `C.UTF-8` for that match when the hook's locale is not UTF-8), so a name with a non-ASCII
+  capital letter also matches. On a Linux disk, which tells case apart, case counts.
+- The once in 10 minutes limit for a Stop outside an hg folder is checked in bash 4.2 or later. The `/bin/bash` of
+  macOS is 3.2, so there every Stop in a recorded folder starts Python, which then reads the conversation file at
+  most every `threads.usageEveryMinutes`.
+- A session's own event file is appended to without the lock. On Windows two processes that append in the same
+  instant can lose one line. The effect is one missing record of a write or of a thread entry; a session that lost
+  its thread line shows in the queue until it is dismissed or attached again. The same holds for the index of
+  earlier versions while the daily cleanup rewrites it: a line lost there makes the undo of that entry refuse,
+  although the saved copy is still on the disk.
+- In an hg folder, a page changed through the Bash tool is noticed by its modification time. With two sessions
+  open at once that is a guess.
+- The scanner gained `vault/threads/` as a private folder, so an existing shared folder gets doctor's warning that
+  `.github/hg/scan.py` differs until someone runs `/hg:setup --update` there.
+- `hg-tool session-start` reads the hook's payload from stdin. Run by hand from a shell whose stdin stays open, it
+  waits for input until that stdin is closed (`</dev/null`).
+- A second window waits up to 5 seconds for a command in the first. After that the command is refused as busy and
+  `/hg:thread` runs it once more.
+
+Threads, undo:
+
+- Earlier versions are saved only for pages under `vault/wiki/` and `vault/projects/` changed with Claude's file
+  tools in an hg folder, at most 1 MiB each, from this plugin version on. An edit through the Bash or PowerShell
+  tool, an edit outside Claude Code and a page changed before the update are not saved. In a shared folder git
+  still has the committed versions.
+- An earlier version is a full copy of the page. It is kept 90 days (`threads.historyDays`) when no entry names it,
+  and with no end date when one does, until `hg-tool thread forget <page> --by person` removes it. The cleanup
+  also keeps copies younger than an hour.
+- After `forget`, undoing an entry of that page is refused, even when the same bytes are kept for another page.
+- A page comes back only through an entry logged with `--made`. Every attempt to write a page keeps its own saved
+  version, a failed or refused one included, so an undo goes back to the page as it was before the first attempt
+  the entry covers.
+- Undo does not wait for the librarian, so `/hg:thread` does not run it while the librarian works. A restore
+  brings back the whole page, also what another session changed in between; the conflict question says so first.
+  `last_verified`, the generated index and a gate that reopened follow from the page change and are not reversed
+  on their own.
 
 Scanner (`hg-tool scan`):
 
@@ -310,6 +484,8 @@ bash tests/run-all.sh --verbose  # print each test's output
 `tests/solo/test-solo-mode.sh` covers a personal folder: the mode, `hg-tool setup --personal` and its refusals, the session rules, what each surface shows there, the word list, the paths with no git, the guard, and the two allow rules with the deny rules still in force.
 
 `tests/solo/test-solo-keep.sh` covers `hg-tool keep`: the three kinds of file, a secret cut from a note and a file with one refused, links, other files, `--status`, `--list` and its cache, `--rule`, the kept section of `today-data` and `DASHBOARD.md`, the word list, and the split of the cleaning rules.
+
+`tests/threads/` covers threads: the shared module, the write commands and recognition, the session record and the usage counters, the edges of what is recorded (path forms, never folders, resumed sessions), the read commands and `start`, earlier versions of pages and undo, the surfaces and skills, and one scenario through the real hooks and commands from a session start to an undone page (`test-thread-e2e.sh`).
 
 `tests/publish/test-publish.sh` covers `hg-tool publish`: staging, the bundle and its id, every check and the settings they read, the preview word for word, left-out reports, the commit and its message, withdrawing a page, the rule copied into the skills, and the stated limit that nothing blocks `git commit`.
 

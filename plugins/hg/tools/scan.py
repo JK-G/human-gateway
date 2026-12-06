@@ -115,7 +115,7 @@ PHONE_WORD = re.compile(r"(?<![^\W\d_])(?:%s)(?![^\W\d_])" % PHONE_WORDS, re.I)
 PERSONAL_WORD = re.compile(r"(?<![^\W\d_])(?:%s|%s)(?![^\W\d_])" % (PHONE_WORDS, CARD_WORDS), re.I)
 COMPANY_LABEL = re.compile(r"(?<![^\W_])(NIP|REGON|KRS|EAN)(?:[- ]?(?:8|13))?(?![^\W\d_])", re.I)
 COMPANY_GAP = 30
-PRIVATE_FOLDERS = ("{v}/raw/", "{v}/inbox/", "{v}/daily/", "intake/", ".gateway/")
+PRIVATE_FOLDERS = ("{v}/raw/", "{v}/inbox/", "{v}/daily/", "{v}/threads/", "intake/", ".gateway/")
 KEPT_FILES = ("{v}/raw/README.md", "{v}/inbox/_template.md", "{v}/daily/README.md", "intake/README.md")
 GATE_IDENTITY = re.compile(r"""^\s*accountable:\s*["']?%s["']?\s*$|^\s*"(?:by|accountable)":\s*"%s",?\s*$""" % (ADDRESS, ADDRESS))
 
