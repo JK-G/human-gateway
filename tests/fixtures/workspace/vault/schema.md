@@ -226,6 +226,8 @@ Write it only through `.claude/tools/log-append.sh`, never by hand. One JSON obj
 | `gate_approve` | A gate was approved. `note` holds `via` and the inputs that changed since the last approval. No names of people. |
 | `gate_new` | A gate was created. No names of people. |
 | `gate_approve` | A gate was approved. `note` holds `via` and the inputs that changed since the last approval. No names of people. |
+| `retract` | An undo marked a page `status: retracted`. The page stays where it is. |
+| `restore` | An undo put a page back as it was before a change. |
 
 A new op is a schema change: edit this table and `log-append.sh` together.
 

@@ -16,7 +16,8 @@ set -u
 usage() {
   cat >&2 <<'EOF'
 usage: hg-tool <command> [args]
-  guard-write | guard-bash | guard-ps | journal | session-start   hook entry points
+  guard-write | guard-bash | guard-ps | journal | session-start | stop
+                                       hook entry points
   dashboard                            refresh DASHBOARD.md (hook, silent)
   today-data                           facts for /hg:today and /hg:dayend, as JSON
   doctor [--root DIR]                  health check of this workspace
@@ -62,6 +63,8 @@ usage: hg-tool <command> [args]
   validate-frontmatter [...] [PATH]    check wiki pages
   index [--root DIR] [--check]         regenerate the wiki index
   lock <acquire|release|status> <name> take or release a named lock
+  thread <subcommand> [...]            the person's threads: new, find, log, list, show, brief, start, undo, scope ...
+  page-status <page>...                whether a wiki page is active, superseded or retracted, and what depends on it
   python-cmd                           print the Python command in use
 EOF
   exit 2
@@ -71,7 +74,7 @@ cmd="${1:-help}"
 [ $# -gt 0 ] && shift
 
 case "$cmd" in
-  guard-write|guard-bash|guard-ps|journal|session-start|dashboard) is_hook=1 ;;
+  guard-write|guard-bash|guard-ps|journal|session-start|dashboard|stop) is_hook=1 ;;
   *) is_hook=0 ;;
 esac
 # A personal folder is found without git: everything started from here inherits the variable and never asks git
@@ -82,8 +85,10 @@ in_repo() {
   local d="$PWD"
   while :; do
     [ -e "$d/.git" ] && return 0
-    [ -z "$d" ] && return 1
-    d="${d%/*}"
+    case "$d" in  # C:/x (a PWD in Windows form) stops at C:, which never becomes empty
+      */*) d="${d%/*}" ;;
+      *) return 1 ;;
+    esac
   done
 }
 if [ -z "${CLAUDE_PROJECT_DIR:-}" ]; then
@@ -94,10 +99,6 @@ if [ -z "${CLAUDE_PROJECT_DIR:-}" ]; then
   fi
 fi
 ROOT="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"
-if [ "$is_hook" = 1 ] && [ ! -f "$ROOT/.claude/hg.json" ]; then
-  exit 0
-fi
-
 # Hooks run on every tool call and each subshell costs tens of milliseconds on Windows, so the
 # path is built without one whenever this script was called by an absolute path.
 self="${BASH_SOURCE[0]}"
@@ -110,6 +111,18 @@ if [ "$is_hook" = 0 ]; then
   TOOLS="$(cd "$TOOLS" && { pwd -W 2>/dev/null || pwd; })"
 fi
 export HG_TOOLS="$TOOLS"
+
+# The per-machine files that say which folders are recorded in threads (record-scope, record-seen). Not HG_DATA:
+# that one follows the plugin data variable, which a hook process has and a Bash tool command has not, so a scope
+# written by a command would never be read by a hook. This one is the same for both.
+export HG_RECORD_DATA="${HG_RECORD_DATA:-${HOME:+$HOME/.cache/hg}}"
+if [ "$is_hook" = 1 ] && [ ! -f "$ROOT/.claude/hg.json" ]; then
+  # Outside an hg folder a hook does nothing, unless this computer records sessions of other folders.
+  { [ -n "$HG_RECORD_DATA" ] && [ -f "$HG_RECORD_DATA/record-scope" ] && [ -f "$TOOLS/record-gate.sh" ]; } || exit 0
+  set +u
+  . "$TOOLS/record-gate.sh"   # sourced: it exits 0 itself, or sets cmd=record-hook, HG_RECORD_EVENT and HG_HOME
+  set -u
+fi
 
 detect_python() {
   local c
@@ -155,6 +168,19 @@ case "$cmd" in
     ;;
   journal) exec $HG_PYTHON -S "$TOOLS/journal_append.py" "$@" ;;
   session-start) exec $HG_PYTHON -S "$TOOLS/session_start.py" "$@" ;;
+  # Without -S: it renders the dashboard, and under -S the time zone data of Windows is not found.
+  stop) exec $HG_PYTHON "$TOOLS/stop_hook.py" ;;
+  record-hook) exec $HG_PYTHON -S "$TOOLS/record.py" hook "${HG_RECORD_EVENT:-}" ;;
+  thread)
+    # Titles, states and summaries are free text, and a folder may be D:\x, D:/x or /d/x.
+    export MSYS2_ARG_CONV_EXCL='*'
+    exec $HG_PYTHON "$TOOLS/threads.py" "$@"
+    ;;
+  page-status)
+    # A page may be named by a path: Git Bash would rewrite it.
+    export MSYS2_ARG_CONV_EXCL='*'
+    exec $HG_PYTHON "$TOOLS/wiki_graph.py" status "$@"
+    ;;
   today-data) exec $HG_PYTHON "$TOOLS/today_data.py" "$@" ;;
   doctor) exec $HG_PYTHON "$TOOLS/doctor.py" "$@" ;;
   log)

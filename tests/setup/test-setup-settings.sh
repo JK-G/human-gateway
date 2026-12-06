@@ -122,12 +122,12 @@ out="$(hg doctor --root "$I")"
 has "$out" $'^WARN\tpermissions\t' "doctor warns when permissions are not an object"
 
 # --- the ask rule: Claude Code asks the person before hg-tool publish commit runs ----------------
-printf '%s' "$(cat "$TEMPLATE")" | jtrue 'd["permissions"]["ask"]==["Bash(hg-tool publish commit *)"]' && ok "the template asks before hg-tool publish commit" || bad "the template asks before hg-tool publish commit" "$(cat "$TEMPLATE")"
+printf '%s' "$(cat "$TEMPLATE")" | jtrue 'd["permissions"]["ask"]==["Bash(hg-tool publish commit *)","Bash(hg-tool thread scope *)"]' && ok "the template asks before hg-tool publish commit and hg-tool thread scope" || bad "the template asks before hg-tool publish commit and hg-tool thread scope" "$(cat "$TEMPLATE")"
 printf '%s' "$(cat "$TEMPLATE")" | jtrue 'not ({"Bash(git commit *)", "Bash(git push *)", "Bash(git pull *)", "Bash(git merge *)"} & set(d["permissions"]["deny"])) and not any(r.startswith("PowerShell(") for k in d["permissions"] for r in d["permissions"][k])'   && ok "the template denies no git commit, push, pull or merge, and has no PowerShell rule" || bad "the template denies no git commit, push, pull or merge, and has no PowerShell rule" "$(cat "$TEMPLATE")"
 K="$(folder no-ask '{"permissions": {"allow": ["Bash(hg-tool *)"], "deny": []}}
 ')"
 out="$(hg setup --root "$K" --name Dept)"
-cat "$K/.claude/settings.json" | jtrue 'd["permissions"]["ask"]==["Bash(hg-tool publish commit *)"]' && ok "setup adds the ask rule to settings that lack it" || bad "setup adds the ask rule to settings that lack it" "$(cat "$K/.claude/settings.json")"
+cat "$K/.claude/settings.json" | jtrue 'd["permissions"]["ask"]==["Bash(hg-tool publish commit *)","Bash(hg-tool thread scope *)"]' && ok "setup adds the ask rule to settings that lack it" || bad "setup adds the ask rule to settings that lack it" "$(cat "$K/.claude/settings.json")"
 jedit "$K/.claude/settings.json" "$TMP/noask.json" 'd["permissions"]["ask"]=[]'
 cp "$TMP/noask.json" "$K/.claude/settings.json"
 out="$(hg doctor --root "$K")"

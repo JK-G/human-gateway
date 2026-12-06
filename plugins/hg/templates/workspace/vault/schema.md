@@ -207,6 +207,8 @@ Write it only through `hg-tool log`, never by hand. One JSON object per line:
 | `init` | Workspace or project scaffolded. |
 | `gate_new` | A gate was created. No names of people. |
 | `gate_approve` | A gate was approved. `note` holds `via` and the inputs that changed since the last approval. No names of people. |
+| `retract` | An undo marked a page `status: retracted`. The page stays where it is. |
+| `restore` | An undo put a page back as it was before a change. |
 
 The vocabulary belongs to the plugin; `hg-tool log` rejects an op it does not know.
 

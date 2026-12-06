@@ -10,7 +10,8 @@ in {{CONTENT_LANGUAGE}}, in plain words.
 |---|---|
 | `vault/` | Knowledge: wiki pages by type, projects. See [vault/CLAUDE.md](vault/CLAUDE.md). |
 | `vault/raw/`, `vault/inbox/`, `intake/` | The person's own source files, kept as they came in. |
-| `DASHBOARD.md` | The person's own view: what waits, what was kept, the topics. Generated. |
+| `vault/threads/` | Threads: where each topic stands and what is next. Private, written by hg. |
+| `DASHBOARD.md` | The person's own view: what waits, the threads, what was kept, the topics. Generated. |
 | `CLAUDE.local.md` | The person's own rules for how Claude works with them. |
 | `.claude/hg.json` | Settings of this folder. |
 
@@ -22,12 +23,14 @@ in {{CONTENT_LANGUAGE}}, in plain words.
 | "co wiemy o ...", "what do we know about ..." | `/hg:wiki-query` | An answer from the pages |
 | "co mam dziś", "what is on today" | `/hg:today` | The start of the day |
 | "kończę na dziś", "I am done for today" | `/hg:dayend` | The end of the day |
+| "wątek", "na czym stanęliśmy", "wróć do ...", "thread", "where did we stop" | `/hg:thread` | Where a topic stands, what is next, and a way back to it |
 | "coś nie działa", "something is not working" | `/hg:doctor` | A check of this folder |
 
 ## Rules
 
 - The boundaries are printed at session start.
-- Nobody hand-edits `vault/index*.md`, `vault/log.jsonl` or `vault/journal/`: tools write them.
+- Nobody hand-edits `vault/index*.md`, `vault/log.jsonl`, `vault/journal/` or `vault/threads/log/`: tools write
+  them. A card in `vault/threads/` is the person's to edit, never Claude's.
 
 @vault/wiki/memory/index.md
 @CLAUDE.local.md

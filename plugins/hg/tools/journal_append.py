@@ -77,7 +77,7 @@ def personal_paths(root, conf):
     return found
 
 
-def run():
+def run(text=""):
     root = kr.kit_root()
     if not root.is_dir():
         return
@@ -89,7 +89,7 @@ def run():
     day_file.parent.mkdir(parents=True, exist_ok=True)
     state.mkdir(parents=True, exist_ok=True)
 
-    sid = session_id(sys.stdin.buffer.read(65536).decode("utf-8", "replace"))
+    sid = session_id(text)
     paths = personal_paths(root, conf) if solo.is_personal(root) else changed_paths(root, journal, conf)
     named = [p for p, new in paths if not new]
     fresh = len(paths) - len(named)
@@ -111,9 +111,26 @@ def run():
 
 
 def main():
+    text = ""
     try:
-        run()
+        text = sys.stdin.buffer.read(65536).decode("utf-8", "replace")
+    except Exception:
+        pass
+    try:
+        run(text)
     except Exception:  # a journal outage must never disturb the session
+        pass
+    try:  # the session record notes the end; a recording bug must never disturb the session either
+        try:
+            payload = json.loads(text)
+        except ValueError:
+            payload = {}
+        if not isinstance(payload, dict):
+            payload = {}
+        root = kr.kit_root()
+        import record
+        record.on_end(root, kr.load_conf(root), payload)
+    except Exception:
         pass
     return 0
 

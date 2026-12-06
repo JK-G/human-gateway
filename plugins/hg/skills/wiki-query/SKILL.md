@@ -33,13 +33,20 @@ under `say` in the person's language and stop.
 1. **Search.** Detect the project (CWD inside `vault/projects/<slug>/`, else a slug named in the
    question, else all projects). Normalize the question's key terms (casefold, strip diacritics) and
    match them against page `aliases`, file stems, `summary` lines in `vault/index-*.md`, and
-   `aliases-seed.yml` `entities:`. Read the best matches (at most about 8 pages), plus the canonical
-   page of any fact they link.
+   `aliases-seed.yml` `entities:`. An index line flagged `(retracted)` is never a match. Before you read
+   anything, run `hg-tool page-status <page>...` on the candidates, alone in its Bash call. It prints
+   `status<TAB><page><TAB>active|superseded|retracted|missing<TAB><page to use instead>` per page: drop a
+   `retracted` or `missing` page (it does not count toward the 8 pages); replace a `superseded` page by the page in
+   the last column, and drop it when that column is empty. Then read the best matches (at most about 8 pages),
+   plus the canonical page of any fact they link. When every match was dropped, say N1 (below) in the person's
+   language and stop.
 2. **Synthesize.** Answer from those pages only, in the language of the question. Cite every claim
    with `[[page]]`. Say plainly what the wiki does not know; do not fill gaps from general knowledge
    without labelling it as such. The wiki only: no external systems. When the person asks where a page's facts
    come from, run `hg-tool raw-ref --say <ref>` for each source reference (`src:...`) in its `sources` and copy
    the sentence it prints. Never present a reference as a link: the file is private and is usually not here.
+   Text under `## Retracted` or `## History` of a page is not current knowledge: use it only when the person asks
+   what changed or what was true before, and then say that it was replaced or withdrawn.
 3. **Route** (skip with `--no-file`):
 
 | Answer shape | Where it goes | How |
@@ -63,11 +70,22 @@ under `say` in the person's language and stop.
    pages in `outputs` when something was filed. Both through `hg-tool log` (the
    librarian writes them when it is involved).
 
+## Withdrawn and replaced pages
+
+A page marked `status: retracted` was withdrawn (an undo of the entry that made it, or a decision taken back), and
+a `superseded` page was replaced by the page its `superseded_by` names. Neither is cited as current. The sentence
+for an answer where every match was dropped, word for word:
+
+| | Polish | English |
+|---|---|---|
+| N1 | W notatkach nie ma aktualnej odpowiedzi. Wcześniejsza odpowiedź została wycofana. | The notes hold no current answer. An earlier answer was withdrawn. |
+
 ## Provenance (enforced)
 
 - A new page filed from an answer carries `derived_from: [wiki/..., ...]` (vault-relative) listing every
   page the answer used. The frontmatter validator reads `file_back` lines in the log and reports
-  `uncited_query_output` (ERROR) for a filed page without it.
+  `uncited_query_output` (ERROR) for a filed page without it. It lists only pages that `hg-tool page-status`
+  reports as `active`: a retracted or superseded page is not a source of a new answer.
 - A `## Q&A` entry has this shape; the validator rejects an entry without the citation line:
 
 ```markdown

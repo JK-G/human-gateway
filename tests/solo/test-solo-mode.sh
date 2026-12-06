@@ -354,8 +354,12 @@ t '[ "$(in_dir "$S" nodes --offline | wc -l | tr -d " ")" = 5 ]' "shared: five n
 out="$(in_dir "$S" doctor)"
 t 'printf "%s\n" "$out" | grep -q "	notify	" && ! printf "%s" "$out" | grep -q kit_registry.py' "shared: doctor's notify line does not name a differing copy" "$out"
 has "$out" $'\tgh\t' && ok "shared: doctor still looks for gh" || bad "shared: doctor still looks for gh" "$out"
-t 'git -C "$REPO_ROOT" diff --quiet -- plugins/hg/tools/kit_registry.py plugins/hg/tools/gate.py plugins/hg/tools/notify.py plugins/hg/tools/canonicalize.py plugins/hg/tools/scan.py' \
-  "the five tools CI copies are unchanged"
+# kit_registry.py and scan.py gained the threads folder as a private folder (a shared folder updates its copies
+# with /hg:setup --update); the other three stay as they were, and none of the five imports a threads module.
+t 'git -C "$REPO_ROOT" diff --quiet -- plugins/hg/tools/gate.py plugins/hg/tools/notify.py plugins/hg/tools/canonicalize.py' \
+  "three of the tools CI copies are unchanged"
+t '! grep -nE "^[[:space:]]*(import|from)[[:space:]]+(thread_|threads|record|history|usage|wiki_graph)" "$PLUGIN"/tools/kit_registry.py "$PLUGIN"/tools/gate.py "$PLUGIN"/tools/notify.py "$PLUGIN"/tools/canonicalize.py "$PLUGIN"/tools/scan.py' \
+  "no tool CI copies imports a threads module"
 
 # ===== 17. the skills ===========================================================================================================
 SK="$PLUGIN/skills"
@@ -481,8 +485,8 @@ done
 ASK='["Edit(vault/CLAUDE.md)","Edit(vault/schema.md)","Edit(vault/cleaning.md)"]'
 cat "$P/.claude/settings.json" | jtrue "all(r in d['permissions']['ask'] for r in $ASK) and not any(r in d['permissions']['allow'] for r in $ASK)" \
   && ok "personal: ask rules for vault/CLAUDE.md, schema.md and cleaning.md" || bad "personal: ask rules for vault/CLAUDE.md, schema.md and cleaning.md" "$(cat "$P/.claude/settings.json")"
-cat "$S/.claude/settings.json" | jtrue "d['permissions']['ask']==['Bash(hg-tool publish commit *)']" && ok "shared: the ask rules are the template's, as before" || bad "shared: the ask rules are the template's, as before" "$(cat "$S/.claude/settings.json")"
-jedit "$P/.claude/settings.json" "$TMP/p-settings.json" 'd["permissions"]["ask"]=["Bash(hg-tool publish commit *)"]'
+cat "$S/.claude/settings.json" | jtrue "d['permissions']['ask']==['Bash(hg-tool publish commit *)','Bash(hg-tool thread scope *)']" && ok "shared: the ask rules are the template's, as before" || bad "shared: the ask rules are the template's, as before" "$(cat "$S/.claude/settings.json")"
+jedit "$P/.claude/settings.json" "$TMP/p-settings.json" 'd["permissions"]["ask"]=["Bash(hg-tool publish commit *)","Bash(hg-tool thread scope *)"]'
 cp "$P/.claude/settings.json" "$TMP/p-settings.orig"; cp "$TMP/p-settings.json" "$P/.claude/settings.json"
 out="$(in_dir "$P" doctor)"
 has "$out" $'WARN\tpermissions\task rules missing from .claude/settings.json: Edit(vault/CLAUDE.md), Edit(vault/schema.md), Edit(vault/cleaning.md)' \

@@ -237,6 +237,19 @@ def kept_section(ctx):
         return dict(KEPT_EMPTY)
 
 
+THREADS_EMPTY = {"open": 0, "latest": [], "no_thread_count": 0, "no_thread_line": "", "no_thread": []}
+
+
+def threads_section(ctx):
+    """Where the person's threads stand and how many sessions wait for one (thread_surface.summary). Read only:
+    nothing here reconciles a card or writes a log line. Any failure gives the empty section."""
+    try:
+        import thread_surface  # imported here: only this key needs it
+        return thread_surface.summary(ctx.root, ctx.conf, ctx.day)
+    except Exception:
+        return {k: (list(v) if isinstance(v, list) else v) for k, v in THREADS_EMPTY.items()}
+
+
 # (key, function(ctx) -> value, the modes that have the key). A personal folder leaves a key out, not empty: a model
 # that reads "gates": [] tends to say there are no gates. The next pieces of work add rows here.
 SECTIONS = (
@@ -245,6 +258,7 @@ SECTIONS = (
     ("agent_approvals", approvals_section, ("shared",)),
     ("unpublished", unpublished_section, ("shared",)),
     ("kept", kept_section, ("personal", "shared")),
+    ("threads", threads_section, ("personal", "shared")),
 )
 
 

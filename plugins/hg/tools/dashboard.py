@@ -37,6 +37,8 @@ TEXT = {
         "source_stale": "last recorded check %d days ago",
         "kept": "Kept lately", "no_kept": 'Nothing kept yet. Paste a note in the chat and write "keep this".',
         "pending": "A kept note waits for its page",
+        "threads": "Threads", "thread_next": "Next", "thread_last": "Last",
+        "no_thread_sessions": "Sessions with no thread",
     },
     "pl": {
         "generated": "Plik generowany przez hg. Nie edytuj go: kolejne odświeżenie go zastąpi.", "waits": "Czeka na Ciebie",
@@ -57,6 +59,8 @@ TEXT = {
         "source_stale": "ostatnie zapisane sprawdzenie %d dni temu",
         "kept": "Zapisane ostatnio", "no_kept": "Nic jeszcze nie zapisano. Wklej notatkę w rozmowie i napisz „zapisz”.",
         "pending": "Notatka czeka na stronę",
+        "threads": "Wątki", "thread_next": "Dalej", "thread_last": "Ostatnio",
+        "no_thread_sessions": "Sesje bez wątku",
     },
 }
 
@@ -98,7 +102,30 @@ def waits(data, t):
                                       gate_link(a["gate"], a["title"]), a["at"][:10], one_line(a["request"]))
               for a in data["agent_approvals"]]
     lines += ["- %s (%s): %s" % (t["question"], q["project"], one_line(q["text"])) for q in data["open_questions"]]
+    lines += no_thread_waits(data, t)
     return lines or [t["nothing"]]
+
+
+def threads_data(data):
+    return data.get("threads") or {}
+
+
+def no_thread_waits(data, t):
+    """Last in what waits: how many sessions that changed something have no thread yet."""
+    n = int(threads_data(data).get("no_thread_count") or 0)
+    return ["- %s: %d" % (t["no_thread_sessions"], n)] if n > 0 else []
+
+
+def thread_lines(data, t):
+    """One line per live thread, newest activity first. Titles and next steps were made safe by today-data; the
+    title is still escaped, so it stays the words of one link."""
+    lines = []
+    for r in threads_data(data).get("latest") or []:
+        head = "- [%s](%s) (%s)." % (link_words(r["title"]), r["path"].replace(" ", "%20"), one_line(r["stage_name"]))
+        if r.get("next"):
+            head += " %s: %s." % (t["thread_next"], one_line(r["next"]))
+        lines.append("%s %s: %s." % (head, t["thread_last"], r["date"]))
+    return lines
 
 
 def gates_table(data, t):
@@ -142,6 +169,7 @@ def personal_waits(data, t):
     questions."""
     lines = ["- %s: %s" % (t["pending"], one_line(r["title"])) for r in kept_rows(data) if r["state"] == "pending"]
     lines += ["- %s (%s): %s" % (t["question"], q["project"], one_line(q["text"])) for q in data["open_questions"]]
+    lines += no_thread_waits(data, t)
     return lines or [t["nothing"]]
 
 
@@ -168,6 +196,9 @@ def render(root, conf, data):
         sections = ((t["waits"], waits(data, t)), (t["gates"], gates_table(data, t)),
                     (t["projects"], project_lines(root, conf, t)),
                     (t["activity"], activity_lines(root, conf, data["date"], t)))
+    threads = thread_lines(data, t)
+    if threads:  # right after what waits; a folder with no thread keeps its dashboard as it was
+        sections = sections[:1] + ((t["threads"], threads),) + sections[1:]
     for heading, lines in sections:
         parts += ["", "## %s" % heading, ""] + lines
     return "\n".join(parts) + "\n"
@@ -177,6 +208,7 @@ def refresh():
     root = kr.kit_root().resolve()
     conf = kr.load_conf(root)
     shared = not solo.is_personal(root)  # the shared dashboard does not show what was kept, so it is not computed
+    # threads are never skipped: both modes show them. The file is outside git, so private titles may stand in it.
     text = render(root, conf, today_data.collect(root, skip=("kept",) if shared else ()))
     target = root / "DASHBOARD.md"
     if target.is_file() and target.read_bytes() == text.encode("utf-8"):

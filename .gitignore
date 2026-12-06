@@ -20,6 +20,9 @@ __pycache__/
 .vscode/
 .idea/
 
+# Reports of an hg-probe run in this folder
+.hg-probe-*
+
 # Temporary files
 *.tmp
 *.lock-tmp

@@ -17,9 +17,9 @@
 # The vault raw/ prefix is append-only: creating a NEW file or directory there passes, changing
 # or deleting an existing one is blocked. Skills bring a source in with hg-tool raw-add.
 #
-# The private folders (PRIVATE_PATHS: vault/raw/, vault/inbox/, vault/daily/, intake/, .gateway/) hold a
-# person's own files, which stay out of git and have no other copy. Inside the workspace these git forms are
-# blocked: git add with -f, a short cluster holding f or an abbreviation of --force; git clean with a short
+# The private folders (PRIVATE_PATHS: vault/raw/, vault/inbox/, vault/daily/, vault/threads/, intake/, .gateway/)
+# hold a person's own files, which stay out of git and have no other copy. Inside the workspace these git forms
+# are blocked: git add with -f, a short cluster holding f or an abbreviation of --force; git clean with a short
 # cluster holding x or X; git stash with --all, -a or a short cluster holding a; git mv into a private folder;
 # and git update-index, always.
 #
@@ -68,7 +68,7 @@ if [[ "$CMD" =~ $OBS_ANY ]] && [[ "$CMD" == *--mark* ]] && ! [[ "$CMD" =~ $OBS_L
   exit 2
 fi
 FORBIDDEN_WRITE_PATHS="${FORBIDDEN_WRITE_PATHS:-vault/raw/ gates/ .obsidian/}"
-PRIVATE_PATHS="${PRIVATE_PATHS:-${VAULT_DIR:-vault}/raw/ ${VAULT_DIR:-vault}/inbox/ ${VAULT_DIR:-vault}/daily/ intake/ .gateway/}"
+PRIVATE_PATHS="${PRIVATE_PATHS:-${VAULT_DIR:-vault}/raw/ ${VAULT_DIR:-vault}/inbox/ ${VAULT_DIR:-vault}/daily/ ${VAULT_DIR:-vault}/threads/ intake/ .gateway/}"
 to_posix "$CWD"; CWD="$REPLY"
 ROOT_W="$ROOT_L"                 # Git Bash reports folders under its own mounts as /tmp/x, payloads say C:/.../x
 if [ "$WIN" = 1 ] && [ -n "${ROOT_NATIVE:-}" ]; then to_posix "$ROOT_NATIVE"; ROOT_W="$REPLY"; fi

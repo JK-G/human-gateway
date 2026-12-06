@@ -6,7 +6,8 @@
       "Edit(.gateway/**)"
     ],
     "ask": [
-      "Bash(hg-tool publish commit *)"
+      "Bash(hg-tool publish commit *)",
+      "Bash(hg-tool thread scope *)"
     ],
     "deny": [
       "Bash(git push --force*)",

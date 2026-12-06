@@ -31,7 +31,7 @@
     "Stop": [
       {
         "hooks": [
-          { "type": "command", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/bin/hg-tool\" dashboard" }
+          { "type": "command", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/bin/hg-tool\" stop" }
         ]
       }
     ],

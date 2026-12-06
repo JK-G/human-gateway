@@ -151,6 +151,9 @@ Then tell the person what comes next:
 3. Put the department's files in `intake/` and run `/hg:init`, which builds the context map from them
    and from any links they paste.
 4. Run `/hg:today` to start the first day. Anyone joining later opens the repo and runs `/setup`.
+5. Each person's threads (private cards of where a topic stands) record only the sessions in this folder for now.
+   Writing "zapisuj wszystkie sesje" ("record every session") asks which folders to leave out and which never to
+   record; "zapisuj też folder ..." ("record the folder ... too") adds one folder.
 
 ## 8. Nodes
 

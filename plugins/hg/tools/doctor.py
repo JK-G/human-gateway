@@ -22,7 +22,7 @@ import kit_registry as kr  # noqa: E402
 import solo  # noqa: E402
 
 REQUIRED_IGNORES = ("vault/daily/", "intake/", "vault/raw/", "vault/inbox/", "DASHBOARD.md", ".gateway/", ".claude/state/",
-                    ".claude/settings.local.json", "CLAUDE.local.md")
+                    ".claude/settings.local.json", "CLAUDE.local.md", "vault/threads/")
 NO_GIT_PERSONAL = "not found. Nothing in this folder needs it today."
 TEMPLATE_SETTINGS = Path(__file__).resolve().parent.parent / "templates" / "workspace" / ".claude" / "settings.json"
 JOURNAL_STALE_DAYS = 14
@@ -269,6 +269,53 @@ def check_journal(f, root):
         f.add("OK", "journal", "recorded within %d days" % JOURNAL_STALE_DAYS)
 
 
+def check_threads(f, root, conf):
+    """The person's threads and the session record: kept out of git, and what is recorded, in words. Silent in a
+    folder that has neither a thread nor a session record yet. No path is printed: a thread id is its title."""
+    import thread_base as tb  # imported here: only this check needs it
+    import record
+    threads = tb.threads_dir(root, conf)
+    sessions = tb.sessions_dir(root)
+    if not threads.is_dir() and not sessions.is_dir():
+        return
+    vault = tb.vault(conf)
+    in_git = (solo.repo_dir(root) is not None or solo.repo_above(root) is not None) and solo.git_usable()
+    if in_git and threads.is_dir():
+        inside = gate.git(root, "rev-parse", "--is-inside-work-tree")
+        if inside is not None and inside.returncode == 0 and not gate.is_ignored(root, "%s/threads/x.md" % vault):
+            if solo.is_personal(root):
+                f.add("ERROR", "threads", "%s/threads/ is not left out of this folder's change history, so a thread "
+                      "card could end up in it. Put back the file %s/threads/.gitignore with the one line * first."
+                      % (vault, vault))
+            else:
+                f.add("ERROR", "threads", "%s/threads/ is not ignored by git here, so a thread card could be "
+                      "committed. Put back the file .gitignore with the one line * in that folder before anything "
+                      "is committed." % vault)
+            return
+    rows = tb.index(root, conf)
+    live = sum(1 for r in rows if r["stage"] in tb.LIVE)
+    records = opened = 0
+    try:
+        records = sum(1 for p in sessions.iterdir() if p.name.endswith(".json"))
+        opened = sum(1 for _ in (sessions / "open").iterdir()) if (sessions / "open").is_dir() else 0
+    except OSError:
+        pass
+    sc = tb.scope()
+    here = tb.folder_forms(str(root))
+    is_home = bool(sc["home"]) and sc["home"] in here
+    if not record.record_on(conf):
+        words = "recording is switched off in this folder (threads.record)"
+    elif is_home and sc["mode"] == "all":
+        left = record._distinct(sc["never"] + sc["exclude"])
+        words = ("every session on this computer is recorded here, except in %d folder(s) left out" % left)
+    elif is_home and sc["mode"] == "linked":
+        words = "the sessions of this folder and of %d linked folder(s) are recorded here" % record._distinct(sc["link"])
+    else:
+        words = "only the sessions of this folder are recorded here"
+    f.add("OK", "threads", "%d thread(s), %d of them live; %d session record(s), %d not ended. %s. Threads are "
+          "private: hg sends them nowhere." % (len(rows), live, records, opened, words[:1].upper() + words[1:]))
+
+
 def main(argv):
     kr.stdio_utf8()
     root = kr.kit_root(argv[1] if len(argv) == 2 and argv[0] == "--root" else None)
@@ -285,6 +332,7 @@ def main(argv):
         check_permissions(f, root, personal=True)
         check_nodes(f, root, personal=True)
         check_journal(f, root)
+        check_threads(f, root, conf)
     elif conf:
         if solo.was_personal(root):
             f.add("ERROR", "mode", "this folder was set up as personal, but its mode key now says otherwise. Its pages "
@@ -299,6 +347,7 @@ def main(argv):
         check_nodes(f, root)
         check_gate_names(f, root)
         check_journal(f, root)
+        check_threads(f, root, conf)
     return 1 if f.errors else 0
 
 
