@@ -82,7 +82,8 @@ t 'has "$card" "- [ ] write the page ^" && has "$card" "- [ ] pick the price ^"'
 t '[ "$(grep -c "\"sub_add\"" "$E/vault/threads/log/acme-notes-launch.jsonl")" = 2 ]' "two processes: both events are in the log"
 
 # --- everything else from one Python driver that calls the dispatcher in this process ------------------------------
-out="$(cd "$TMP" && $PY - "$TOOLS" "$P" "$E" "$TMP" "$REPO_ROOT/tests/solo" <<'PY' 2>&1
+# The driver is written to a file first: bash 3.2 (macOS) misparses a long here-document inside $(...).
+cat > "$TMP/store_driver.py" <<'PY'
 import contextlib, io, json, os, sys
 from pathlib import Path
 TOOLS, P, E, TMP, SOLO = sys.argv[1:6]
@@ -711,7 +712,7 @@ hits = [(s, words.hits(s)) for s in SAYS if words.hits(s)]
 check(not hits, "words.py finds nothing in the say lines", hits)
 print("DONE")
 PY
-)"
+out="$(cd "$TMP" && $PY "$TMP/store_driver.py" "$TOOLS" "$P" "$E" "$TMP" "$REPO_ROOT/tests/solo" 2>&1)"
 count_py "$out"
 
 echo

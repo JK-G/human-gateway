@@ -313,7 +313,9 @@ L="$(lines_of "$out" link)"
 cwd_enc="$(printf '%s' "$L" | sed -n 's/^claude-cli:\/\/open?cwd=\([^&]*\)&q=.*/\1/p')"
 q_enc="$(printf '%s' "$L" | sed -n 's/^claude-cli:\/\/open?cwd=[^&]*&q=\(.*\)$/\1/p')"
 t '[ "$(urldecode "$cwd_enc")" = "$H" ]' "start: the link's cwd decodes to the folder" "$L"
-t '[ "$(urldecode "$q_enc")" = "$(tx en B4 "{\"title\": \"Acme Notes pricing\", \"id\": \"delta\"}")" ]' "start: the link's q decodes to B4" "$L"
+# An object with a comma goes in a variable: bash 3.2 (macOS) brace-expands it inside $(...) in an eval string.
+B4_EN='{"title": "Acme Notes pricing", "id": "delta"}'
+t '[ "$(urldecode "$q_enc")" = "$(tx en B4 "$B4_EN")" ]' "start: the link's q decodes to B4" "$L"
 t '! printf "%s" "$q_enc" | grep -q "[ \"]"' "start: the link is url-encoded"
 want="# Thread: Acme Notes pricing (delta)
 As of 2026-12-03. This file was written when the session was started and is not kept current.
@@ -359,7 +361,8 @@ L="$(lines_of "$out" link)"
 cwd_enc="$(printf '%s' "$L" | sed -n 's/^claude-cli:\/\/open?cwd=\([^&]*\)&q=.*/\1/p')"
 q_enc="$(printf '%s' "$L" | sed -n 's/^claude-cli:\/\/open?cwd=[^&]*&q=\(.*\)$/\1/p')"
 t '[ "$(urldecode "$cwd_enc")" = "$P" ] && has "$cwd_enc" "%20"' "start: the space in the link's cwd is encoded" "$L"
-t '[ "$(urldecode "$q_enc")" = "$(tx pl B4 "{\"title\": \"Nowy cennik\", \"id\": \"cennik\"}")" ]' "start: B4 in Polish in the link" "$L"
+B4_PL='{"title": "Nowy cennik", "id": "cennik"}'
+t '[ "$(urldecode "$q_enc")" = "$(tx pl B4 "$B4_PL")" ]' "start: B4 in Polish in the link" "$L"
 t '[ "$(says "$out")" = "$(tx pl B1 "{\"title\": \"Nowy cennik\"}")
 $(tx pl B3)" ]' "start: B1 and B3 in Polish" "$(says "$out")"
 t 'head -n 1 "$F" | grep -qx "# Thread: Nowy cennik (cennik)" && ! grep -q "Ceny" "$F"' "the Polish start file has the English fixed lines and no State"
@@ -399,11 +402,13 @@ t '[ $rc -eq 0 ] && printf "%s" "$sid" | grep -qE "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-
 t '[ ! -e "$H/evil.md" ] && [ ! -e "$TMP/evil.json" ] && ! has "$out" "evil"' "nothing is written outside the start and session folders"
 
 if command -v cygpath >/dev/null 2>&1; then
-  # Git Bash path forms, as the Bash tool passes them
-  out="$(KIT_UUID=99999999-2222-4333-8444-555555555555 th start delta --folder "$(cygpath -u "$TMP/work")")"; rc=$?
+  # Git Bash path forms, as the Bash tool passes them. Built by hand: cygpath -u may give /tmp/... where TEMP is
+  # mounted there, and the drive form must be tested on every machine.
+  drive_form() { printf '/%s%s' "$(printf '%s' "${1:0:1}" | tr 'A-Z' 'a-z')" "${1:2}"; }
+  out="$(KIT_UUID=99999999-2222-4333-8444-555555555555 th start delta --folder "$(drive_form "$TMP/work")")"; rc=$?
   t '[ $rc -eq 0 ] && [ "$(lines_of "$out" cwd)" = "$TMP/work" ]' "start --folder in the /c/... form: the native folder" "rc=$rc $out"
   U7="99999999-3333-4333-8444-555555555555"
-  out="$(KIT_UUID=$U7 th start delta --folder "$(cygpath -u "$TMP/secret/inner")")"; rc=$?
+  out="$(KIT_UUID=$U7 th start delta --folder "$(drive_form "$TMP/secret/inner")")"; rc=$?
   t '[ $rc -eq 1 ] && [ "$(lines_of "$out" refused)" = never ] && [ "$(says "$out")" = "$(tx en R7)" ]' \
     "start --folder in the /c/... form inside a never folder: refused never with R7" "rc=$rc $out"
   t '[ ! -e "$H/.gateway/threads/start/$U7.md" ]' "that refused start writes nothing"

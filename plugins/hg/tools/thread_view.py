@@ -389,7 +389,7 @@ def start_folder(home, conf, card, given):
         tb.guard_never(conf, raw, native)
         if not Path(native).is_dir():
             raise tb.Usage("no such folder: %s" % raw)
-        return slash(os.path.abspath(native))
+        return on_disk(native)  # /c/x from Git Bash: the real case, drive letter included
     sc = tb.scope()
     for folder in card.get("folders") or []:
         folder = str(folder).strip()

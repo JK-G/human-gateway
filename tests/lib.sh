@@ -13,9 +13,12 @@ native_path() {  # C:/x on Windows, unchanged elsewhere
   if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s' "$1"; fi
 }
 
-temp_dir() {  # temp_dir <prefix>: a new temp folder in the native path form
-  local base="${TMPDIR:-/tmp}"     # macOS sets TMPDIR with a trailing slash; a // in the path would not match what the tools print
-  native_path "$(mktemp -d "${base%/}/$1.XXXXXX")"
+temp_dir() {  # temp_dir <prefix>: a new temp folder in the native path form, as the tools print it
+  local base="${TMPDIR:-/tmp}" d   # macOS sets TMPDIR with a trailing slash; a // in the path would not match what the tools print
+  d="$(mktemp -d "${base%/}/$1.XXXXXX")" || return 1
+  d="$(cd "$d" && pwd -P)"         # macOS: /var is a link to /private/var, and a tool's own folder is the resolved one
+  # Windows: TEMP can hold an 8.3 short name (RUNNER~1 on CI); the tools print the long one.
+  if command -v cygpath >/dev/null 2>&1; then cygpath -m -l "$d"; else printf '%s' "$d"; fi
 }
 
 # Which folders this computer records in threads lives in HG_RECORD_DATA (bin/hg-tool falls back to ~/.cache/hg).
