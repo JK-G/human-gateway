@@ -194,7 +194,7 @@ print(ts.local_date(late, "UTC") == "2026-12-02" and ts.local_date("2026-12-02",
       and ts.local_date(late, "Europe/Warsaw") == ("2026-12-03" if zone else "2026-12-02"))
 PY
 )"
-t '[ "$(printf "%s" "$tz" | tr -d "")" = True ]' "a thread's date is the day in the folder's zone (23:30Z is the next day in Warsaw)" "$tz"
+t '[ "$(printf "%s" "$tz" | tr -d "\r")" = True ]' "a thread's date is the day in the folder's zone (23:30Z is the next day in Warsaw)" "$tz"
 
 # --- 2. nothing is written while threads are shown --------------------------------------------------------------
 before="$(cat "$P"/vault/threads/log/*.jsonl | wc -l | tr -d ' ')"
@@ -371,7 +371,7 @@ for needle in 'In a run where no person can answer' 'do nothing' 'Add `--wide` o
   'sessions --dismiss <sid> --by person' 'attach <thread> --session <sid> --by person' 'run the same command with `--yes`' '`--force`' \
   'next<TAB>index' 'run `hg-tool index`' 'refused<TAB>busy' 'refused<TAB>no_home' 'refused<TAB>setup' "write a \`'\` inside it as \`'\\''\`" \
   'alone in its Bash call' "only on the person's own word in this session" 'Run none of them' 'claude --resume <session>' '`command` line' '`link` line' \
-  'Never edit a card or a log' 'plain words' 'thread forget <page> --by person'; do
+  'Never edit a card or a log' 'plain words' 'verdict<TAB>maybe' 'the first `candidate` line is the thread' "thread new '<title>' --session <sid> --by person" 'with AskUserQuestion at once' 'thread alias <thread> add' 'thread forget <page> --by person'; do
   grep -qF -- "$needle" "$SK" && ok "hg:thread says: $needle" || bad "hg:thread says: $needle"
 done
 grep -qF -- "--folder '<its folder>'" "$SK" && bad "the queue step does not pass the row's folder name to find" "$(grep -n -- '--folder' "$SK")"   || ok "the queue step does not pass the row's folder name to find"
@@ -386,15 +386,15 @@ import thread_base as tb
 rows = {}
 for line in open(sys.argv[2], encoding="utf-8"):
     cells = [c.strip() for c in line.strip().strip("|").split("|")]
-    if len(cells) == 3 and cells[0] in ("W10", "R3", "R12", "X1"):
+    if len(cells) == 3 and cells[0] in ("W10", "W2b", "R3", "R12", "X1"):
         rows[cells[0]] = cells[1:]
-for key in ("W10", "R3", "R12", "X1"):
+for key in ("W10", "W2b", "R3", "R12", "X1"):
     want = [tb.TEXT[True][key], tb.TEXT[False][key]]
     print("%s %s" % (key, rows.get(key) == want))
 PY
 )"
-t '[ "$(printf "%s" "$table" | tr -d "\r" | tr "\n" " ")" = "W10 True R3 True R12 True X1 True" ]' "the skill's table holds W10, R3, R12 and X1 as thread_base.TEXT, in both languages" "$table"
-grep -E '^\| (W10|R3|R12) ' "$SK" > "$TMP/table.txt"; words_ok "$TMP/table.txt" "W10, R3 and R12 in the skill"  # X1 is said only in a shared folder
+t '[ "$(printf "%s" "$table" | tr -d "\r" | tr "\n" " ")" = "W10 True W2b True R3 True R12 True X1 True" ]' "the skill's table holds W10, W2b, R3, R12 and X1 as thread_base.TEXT, in both languages" "$table"
+grep -E '^\| (W10|W2[b-e]|R3|R12) ' "$SK" > "$TMP/table.txt"; words_ok "$TMP/table.txt" "W10, R3 and R12 in the skill"  # X1 is said only in a shared folder
 
 # --- 7. hg:today and hg:dayend -------------------------------------------------------------------------------------
 TD="$PLUGIN/skills/today/SKILL.md"; DE="$PLUGIN/skills/dayend/SKILL.md"

@@ -134,12 +134,14 @@ Never copy the registry or the project list into a plan, a prompt or a page. Ask
 | `section_replace` | Replace the body of `## <section>`. On a living page the old text moves to `## History` with the date and the source that replaced it. |
 | `append` | Append `content` at the end of the page, before `## Related` if present. |
 | `add_alias` / `add_source_ref` | Union `values` into `aliases` / `sources`; keep order, drop duplicates. |
-| `set_frontmatter` | Change only `status`, `superseded_by`, `last_verified`, `temporal`. |
+| `set_frontmatter` | Change only `status`, `superseded_by`, `last_verified`, `temporal`, and the `summary` of a living page. |
 | `set_canonical_for` | Replace the page's `canonical_for` list. |
 | `extract_section` | Copy `## <source_section>` of `source_page` into a new `target_page` (dedup only); the shell's copy is then replaced by `replace_with_transclude`. |
 | `replace_with_transclude` | Replace `## <section>` body with `![[transclude_target]]` (dedup only). |
 
-Every op that changes a living page's facts also bumps `last_verified` to today.
+Every op that changes a living page's facts also bumps `last_verified` to today. When the change makes the page's
+`summary` untrue or incomplete (the Definition changed, a choice was made, a number moved), the same plan sets the new
+`summary` with `set_frontmatter`: the index and the answers to questions show the summary, not the page.
 
 ## Living, snapshot, supersession
 

@@ -283,8 +283,7 @@ def first_line(body):
 
 
 def short(text):
-    text = one_line(text)
-    return text[:TITLE_MAX].rstrip()
+    return solo.cut_words(one_line(text), TITLE_MAX)
 
 
 # ---- where a file is ------------------------------------------------------------------------------------

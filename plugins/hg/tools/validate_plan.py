@@ -18,6 +18,8 @@ Checks:
   - ingest map (vault/schema.md "## Ingest map"): for op ingest / file_back, every new or edited
     page type must be allowed for the source's row (rule rejected_ingest_scope)
   - dedup scope guard: no op may touch PRD.md, raw/ or planning/ paths
+  - set_frontmatter: only the lifecycle keys and summary; a summary is one line of at most 300 characters, and the
+    summary of a snapshot page never changes (rule page.snapshot)
   - private files (page.private_path, page.source_entry, page.source_ref): no page text names a raw file or a
     file in intake/ or the inbox; sources, derived_from, source_raw, superseded_by and add_source_ref values are a
     source reference, a wiki page or a journal day; for an ingest of a raw file every new page cites its
@@ -37,7 +39,8 @@ import kit_registry as kr  # noqa: E402
 
 EDIT_OPS = ("section_merge", "section_replace", "append", "add_alias", "add_source_ref", "extract_section",
             "replace_with_transclude", "set_canonical_for", "set_frontmatter")
-FRONTMATTER_KEYS = {"status", "superseded_by", "last_verified", "temporal"}
+FRONTMATTER_KEYS = {"status", "superseded_by", "last_verified", "temporal", "summary"}
+SUMMARY_MAX = 300
 HASH = re.compile(r"^sha1:[a-f0-9]{40}$")
 
 
@@ -74,6 +77,13 @@ def shape_checks(plan, vault, rep):
         c = e["confidence"]
         return isinstance(c, (int, float)) and not isinstance(c, bool) and 0 <= c <= 1
 
+    def summary_ok(e):
+        if "summary" not in (e.get("frontmatter") or {}):
+            return True
+        value = e["frontmatter"]["summary"]
+        return isinstance(value, str) and value.strip() == value != "" and len(value) <= SUMMARY_MAX \
+            and "\n" not in value and "\r" not in value
+
     def is_list(entry, key):
         return isinstance(entry.get(key), list)
 
@@ -97,7 +107,9 @@ def shape_checks(plan, vault, rep):
     check(lambda: all(has_all(e, "page", "page_hash_expected") and is_list(e, "canonical_for") for e in with_op("set_canonical_for")),
           "edits.set_canonical_for", ".edits[]", "set_canonical_for requires page, page_hash_expected, canonical_for[]")
     check(lambda: all(has_all(e, "page", "page_hash_expected") and set(e.get("frontmatter") or {}) <= FRONTMATTER_KEYS for e in with_op("set_frontmatter")),
-          "edits.set_frontmatter", ".edits[]", "set_frontmatter requires page + page_hash_expected and may only set status, superseded_by, last_verified, temporal")
+          "edits.set_frontmatter", ".edits[]", "set_frontmatter requires page + page_hash_expected and may only set status, superseded_by, last_verified, temporal, summary")
+    check(lambda: all(summary_ok(e) for e in with_op("set_frontmatter")), "edits.summary", ".edits[]",
+          "a summary is one sentence on one line, at most %d characters" % SUMMARY_MAX)
     check(lambda: all(HASH.search(e[k]) for e in edits for k in ("page_hash_expected", "source_hash_expected") if e.get(k) is not None),
           "edits.hash_pattern", ".edits[]", "page hashes must be sha1:<40 hex>")
 
@@ -221,10 +233,10 @@ def schema_check(plan, schema_path, vault, rep):
         rep.err("schema", "/".join(str(x) for x in e.path) or ".", e.message[:300])
 
 
-def page_project(root, rel):
+def page_value(root, rel, key):
     try:
         fm, _, _ = kr.parse_frontmatter(root / rel)
-        return (fm or {}).get("project")
+        return (fm or {}).get(key)
     except (kr.RegistryError, OSError):
         return None
 
@@ -257,11 +269,14 @@ def registry_checks(plan, root, conf, check_pages, rep):
             if not (root / rel).is_file():
                 rep.err("page.exists", where, "%s does not exist: %s" % (key, rel))
                 continue
-            owner = page_project(root, rel)
+            owner = page_value(root, rel, "project")
             if owner not in allowed:
                 rep.err("project.write_guard", where, "%s belongs to project '%s', plan targets '%s'" % (rel, owner, target))
         hash_ok(e.get("page"), e.get("page_hash_expected"), where)
         hash_ok(e.get("source_page"), e.get("source_hash_expected"), where)
+        if e.get("op") == "set_frontmatter" and e.get("page") and "summary" in (e.get("frontmatter") or {}) \
+                and page_value(root, e["page"], "temporal") == "snapshot":
+            rep.err("page.snapshot", where, "%s is a snapshot page: its summary never changes. Supersede it with a new page." % e["page"])
         if e.get("op") == "extract_section":
             tgt, ttype, tfm = e.get("target_page") or "", e.get("target_type"), e.get("target_frontmatter") or {}
             if tgt and (root / tgt).exists():

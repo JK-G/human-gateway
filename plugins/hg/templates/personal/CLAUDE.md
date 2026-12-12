@@ -4,6 +4,13 @@ One person's own place for notes, decisions and what they know, built on the plu
 this folder and sends nothing from it. Commands, hooks and tools come from the plugin. Write to the person
 in {{CONTENT_LANGUAGE}}, in plain words.
 
+If this session has no skill whose name starts with `hg:`, the plugin is not installed here. Say so before anything
+else: without it nothing checks what is written, and no earlier version of a page is kept. Give the person these two
+lines to paste, then they open this folder again:
+`! claude plugin marketplace add JK-G/human-gateway` and `! claude plugin install hg@human-gateway --scope user`.
+Until then you may read the notes, but write no page and start none of hg's tools by their path. An
+agent started by another session ignores this paragraph.
+
 ## Map
 
 | Path | Purpose |

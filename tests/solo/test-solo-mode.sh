@@ -12,7 +12,13 @@ WORDS="$REPO_ROOT/tests/solo/words.py"
 TMP="$(temp_dir hg-solo-mode)"
 trap 'rm -rf "$TMP"' EXIT
 unset CLAUDE_PROJECT_DIR OneDrive OneDriveCommercial OneDriveConsumer
-export CLAUDE_PLUGIN_DATA="$TMP/data"   # the places file of this test, never the user's own cache
+export CLAUDE_CODE_ENTRYPOINT=cli CLAUDE_CODE_SESSION_ATTENDED=1   # somebody is there to answer, whoever starts the suite
+export CLAUDE_PLUGIN_DATA="$TMP/data"
+export HG_RECORD_DATA="$TMP/data"        # the places file of this test, never the user's own cache
+mkdir -p "$TMP/os-temp" "$TMP/claude/plugins"
+export TMPDIR="$TMP/os-temp"             # a folder under the computer's temporary folder is never a place for notes
+export CLAUDE_CONFIG_DIR="$TMP/claude"   # hg counts as installed for the account, whatever this computer has
+printf '{"version": 2, "plugins": {"hg@human-gateway": [{"scope": "user"}]}}\n' > "$TMP/claude/plugins/installed_plugins.json"
 PASS=0; FAIL=0
 ok()   { PASS=$((PASS+1)); echo "ok   - $1"; }
 bad()  { FAIL=$((FAIL+1)); echo "FAIL - $1"; [ -n "${2:-}" ] && printf '%s\n' "$2" | sed 's/^/       /'; }
@@ -105,7 +111,7 @@ for f in CLAUDE.local.md vault/raw/x/sources/x.md vault/inbox/x.md intake/x.md D
 done
 git -C "$P" check-ignore -q .claude/skills/setup/SKILL.md && bad "only .claude/skills/my-*/ is ignored" || ok "only .claude/skills/my-*/ is ignored"
 real() { $PY -c 'import pathlib,sys; print(pathlib.Path(sys.argv[1]).resolve().as_posix())' "$1" | tr -d '\r'; }
-t '[ "$(cat "$CLAUDE_PLUGIN_DATA/places" 2>/dev/null | tr -d "\r")" = "$(real "$P")" ]' "the folder is recorded as a place for notes" "$(cat "$CLAUDE_PLUGIN_DATA/places" 2>&1)"
+t '[ "$(cat "$HG_RECORD_DATA/places" 2>/dev/null | tr -d "\r")" = "$(real "$P")" ]' "the folder is recorded as a place for notes" "$(cat "$HG_RECORD_DATA/places" 2>&1)"
 
 # ===== 3. a second run changes nothing ===================================================================
 before="$(fingerprint "$P")"
@@ -121,12 +127,12 @@ t '[ $rc -eq 0 ] && [ ! -e "$P/.github" ]' "--refresh-ci in a personal folder co
 # ===== 4. --focus and slugs ===============================================================================
 out="$(psetup --root "$P" --focus 'Wdrożenie cennika: progi rabatów')"; rc=$?
 t '[ $rc -eq 0 ]' "--focus in an existing personal folder" "$out"
-cat "$P/.claude/hg.json" | jtrue 'd["projects"]==["wdrozenie-cennika-progi-rabatow"] and d["mode"]=="personal"' \
+cat "$P/.claude/hg.json" | jtrue 'd["projects"]==["wdrozenie-cennika-progi"] and d["mode"]=="personal"' \
   && ok "the topic is a project, the mode stays" || bad "the topic is a project, the mode stays" "$(cat "$P/.claude/hg.json")"
-t '[ -f "$P/vault/projects/wdrozenie-cennika-progi-rabatow/CLAUDE.md" ]' "the project folder exists"
-grep -q '^# Wdrożenie cennika: progi rabatów: project context$' "$P/vault/projects/wdrozenie-cennika-progi-rabatow/CLAUDE.md" \
+t '[ -f "$P/vault/projects/wdrozenie-cennika-progi/CLAUDE.md" ]' "the project folder exists"
+grep -q '^# Wdrożenie cennika: progi rabatów: project context$' "$P/vault/projects/wdrozenie-cennika-progi/CLAUDE.md" \
   && ok "the project keeps the person's words as its name" || bad "the project keeps the person's words as its name"
-has "$out" $'project\twdrozenie-cennika-progi-rabatow\tWdrożenie cennika: progi rabatów' && ok "the project line" || bad "the project line" "$out"
+has "$out" $'project\twdrozenie-cennika-progi\tWdrożenie cennika: progi rabatów' && ok "the project line" || bad "the project line" "$out"
 says="$(lines_of "$out" say)"
 expect="Temat zapisany: Wdrożenie cennika: progi rabatów.
 Co możesz teraz zrobić: wklej notatkę albo link i napisz „zapisz”. Zapytaj „co wiemy o…”. Napisz „co mam dziś”.
@@ -138,6 +144,32 @@ t '[ "$(slug "Łódź, żółć i gęś")" = lodz-zolc-i-ges ]' "slugify: Polish
 t '[ "$(slug "?!; ...")" = notes ]' "slugify: only punctuation is notes"
 t '[ "$(slug cross)" = notes ] && [ "$(slug Unknown)" = notes ]' "slugify: cross and unknown are notes"
 long="$(slug "alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma")"
+cutw() { $PY -c 'import sys; sys.path.insert(0, sys.argv[1]); import solo; sys.stdout.reconfigure(encoding="utf-8"); print(solo.cut_words(sys.argv[2], int(sys.argv[3])))' "$TOOLS" "$1" "$2" | tr -d '\r'; }
+t '[ "$(cutw "dla osób, które dojeżdżają rowerem" 20)" = "dla osób, które…" ]' "a long name ends at a whole word with an ellipsis" "$(cutw "dla osób, które dojeżdżają rowerem" 20)"
+t '[ "$(cutw "plan na rok (3.11.2026)" 15)" = "plan na rok…" ]' "a cut leaves no open bracket and no comma at the end" "$(cutw "plan na rok (3.11.2026)" 15)"
+t '[ "$(cutw "  dwa   słowa " 10)" = "dwa słowa" ] && [ "$(cutw abcdefghij 5)" = "abcd…" ]' "a short name is kept whole, one long word is cut inside"
+dashes="$(printf -- '-%.0s' $(seq 1 90))"
+t '[ "$(cutw "$dashes" 80)" = "$(printf -- "-%.0s" $(seq 1 79))…" ]' "a line of dashes does not become an empty name" "$(cutw "$dashes" 80)"
+t '[ "$(cutw "Plik https://example.com/a/b/c/d/e/f" 20)" = "Plik https://exampl…" ]' "a long word after a short one is cut inside" "$(cutw "Plik https://example.com/a/b/c/d/e/f" 20)"
+Q="$TMP/topics"; psetup --root "$Q" --language pl >/dev/null
+LONGF='Sklep internetowy z rowerami dla osób, które dojeżdżają codziennie do pracy przez całe miasto'
+out="$(psetup --root "$Q" --focus "$LONGF")"
+has "$out" $'project\tsklep-internetowy-z\tSklep internetowy z rowerami dla osób, które dojeżdżają codziennie do pracy…' && has "$out" $'say\tTemat zapisany: Sklep internetowy z rowerami dla osób, które dojeżdżają codziennie do pracy…' && ! has "$out" '….' \
+  && ok "a pasted sentence: cut at a whole word, a slug of at most 24 characters" || bad "a pasted sentence: cut at a whole word, a slug of at most 24 characters" "$out"
+out="$(psetup --root "$Q" --focus "$LONGF")"
+has "$out" $'project\tsklep-internetowy-z\t' && cat "$Q/.claude/hg.json" | jtrue 'd["projects"]==["sklep-internetowy-z"]' && ok "the same topic again is the same project" || bad "the same topic again is the same project" "$out"
+psetup --root "$Q" --focus 'Sklep internetowy z lampami' >/dev/null; psetup --root "$Q" --focus 'Sklep internetowy z' >/dev/null
+cat "$Q/.claude/hg.json" | jtrue 'd["projects"]==["sklep-internetowy-z","sklep-internetowy-z-lampami","sklep-internetowy-z-2"]' \
+  && ok "another topic with the same beginning gets a slug of its own" || bad "another topic with the same beginning gets a slug of its own" "$(cat "$Q/.claude/hg.json")"
+O1="$TMP/old-topics"; psetup --root "$O1" --focus 'Cennik' >/dev/null; psetup --root "$O1" --focus 'cennik' >/dev/null; psetup --root "$O1" --focus 'CENNIK!' >/dev/null
+cat "$O1/.claude/hg.json" | jtrue 'd["projects"]==["cennik"]' && ok "the same name in another case or punctuation is the same project" || bad "the same name in another case or punctuation is the same project" "$(cat "$O1/.claude/hg.json")"
+printf '# Nasz cennik\n' > "$O1/vault/projects/cennik/CLAUDE.md"; psetup --root "$O1" --focus 'Cennik' >/dev/null
+cat "$O1/.claude/hg.json" | jtrue 'd["projects"]==["cennik"]' && ok "a heading the person changed does not make a second project" || bad "a heading the person changed does not make a second project" "$(cat "$O1/.claude/hg.json")"
+OLD=sklep-internetowy-z-rowerami-dla-osob   # as the version before named and cut it
+mkdir -p "$O1/vault/projects/$OLD"; hg_old="$($PY -c 'import sys; sys.stdout.reconfigure(encoding="utf-8"); print(sys.argv[1][:80].strip())' "$LONGF" | tr -d '\r')"
+printf '# %s: project context\n' "$hg_old" > "$O1/vault/projects/$OLD/CLAUDE.md"; in_dir "$O1" conf-set project "$OLD" >/dev/null
+out="$(psetup --root "$O1" --focus "$LONGF")"
+has "$out" "$(printf 'project\t%s\t' "$OLD")" && cat "$O1/.claude/hg.json" | jtrue 'd["projects"]==["cennik","'"$OLD"'"]' && ok "a topic an earlier version cut inside a word is found again" || bad "a topic an earlier version cut inside a word is found again" "$out"
 t '[ ${#long} -le 40 ] && [ "${long%-}" = "$long" ] && [ "$long" = alpha-beta-gamma-delta-epsilon-zeta-eta ]' "slugify: 90 characters are cut at a hyphen, at most 40" "$long"
 
 # ===== 5. a folder that holds files ========================================================================
@@ -377,7 +409,7 @@ for needle in 'Nad czym teraz pracujesz? Wystarczy jedno zdanie.' 'What are you 
   'Otwórz w aplikacji inny folder, najlepiej nowy i pusty, i napisz tam „zacznij”.' 'Open another folder in the app, best a new and empty one, and write "start" there.' \
   'Na tym komputerze brakuje programu Python' 'Python is missing on this computer' \
   '**Nie, otworzę tamten folder.**' '**No, I will open that folder.**' '**Tak, załóż drugie tutaj.**' '**Yes, set up a second one here.**' \
-  'context'; do
+  'context' 'two to five words' 'plugin<TAB>session' '**Tak, zainstaluj.**' '**Not now.**' 'claude plugin install hg@human-gateway --scope user' 'as the first note'; do
   grep -qF -- "$needle" "$SK/start/SKILL.md" && ok "hg:start says: $needle" || bad "hg:start says: $needle"
 done
 for needle in 'Zatwierdzenia należą do udostępniania, a udostępnianie z folderu osobistego nie jest jeszcze dostępne.' 'Approvals belong to sharing, and sharing from a personal folder is not available yet.'; do
@@ -427,7 +459,7 @@ t '[ $rc -eq 1 ] && has "$out" "$(printf "ask\tW tym folderze są już pliki (1)
   "S7 makes no promise to leave files alone when setup would add lines to .gitignore" "rc=$rc $out"
 
 # ===== 19. a second place for notes ===================================================================================================
-export CLAUDE_PLUGIN_DATA="$TMP/data-places"
+export HG_RECORD_DATA="$TMP/data-places"
 R1="$TMP/place-one"; R2="$TMP/place-two"; R3="$TMP/place-three"
 hg setup --personal --root "$R1" >/dev/null
 out="$(hg setup --personal --root "$R2" --language pl)"; rc=$?
@@ -436,10 +468,43 @@ t '[ $rc -eq 1 ] && has "$out" "$(printf "place\t%s" "$RR1")" && has "$out" "Mas
   "a second place is asked about and nothing is created" "rc=$rc $out"
 out="$(hg setup --personal --root "$R2" --new)"; rc=$?
 t '[ $rc -eq 0 ] && [ -f "$R2/.claude/hg.json" ]' "with --new the second place is created" "$out"
+asked() { hg setup --personal --root "$R3" | grep '^place	' | cut -f2; }
+t '[ "$(asked)" = "$(real "$R2")" ]' "the place asked about is the one used last" "$(asked)"
+in_dir "$R1" session-start </dev/null >/dev/null
+t '[ "$(asked)" = "$RR1" ] && [ "$(grep -c . "$HG_RECORD_DATA/places")" = 2 ]' "a session started in a place makes it the one used last, on one line" "$(cat "$HG_RECORD_DATA/places")"
+mv "$R1" "$R1-renamed"; in_dir "$R2" session-start </dev/null >/dev/null; in_dir "$R1-renamed" session-start </dev/null >/dev/null
+t '[ "$(asked)" = "$(real "$R1-renamed")" ]' "a renamed folder is found under its new name" "$(cat "$HG_RECORD_DATA/places")"
+mv "$R1-renamed" "$R1"; in_dir "$R1" session-start </dev/null >/dev/null
+before="$(cat "$HG_RECORD_DATA/places")"
+CLAUDE_CODE_ENTRYPOINT=sdk-cli in_dir "$R2" session-start </dev/null >/dev/null
+t '[ "$before" = "$(cat "$HG_RECORD_DATA/places")" ]' "a run with nobody to answer does not count as a use" "$(cat "$HG_RECORD_DATA/places")"
+t '[ "$($PY -c "import sys,tempfile,os; sys.path.insert(0, sys.argv[1]); import solo; os.chdir(sys.argv[2]); tempfile.gettempdir=os.getcwd; print(solo.temporary(sys.argv[2]))" "$TOOLS" "$R1" | tr -d "\r")" = False ]' "a folder is not temporary only because no temporary folder can be written"
+hg setup --personal --new --root "$TMPDIR/trial" >/dev/null
+printf '%s\n' "$(real "$TMPDIR/trial")" >> "$HG_RECORD_DATA/places"
+t '[ -f "$TMPDIR/trial/.claude/hg.json" ] && [ "$(grep -c /trial "$HG_RECORD_DATA/places")" = 1 ] && [ "$(asked)" = "$RR1" ]' \
+  "a folder under the temporary folder is not recorded, and not offered when an older version recorded it" "$(cat "$HG_RECORD_DATA/places")"
 rm "$R1/.claude/hg.json" "$R2/.claude/hg.json"
 out="$(hg setup --personal --root "$R3")"; rc=$?
 t '[ $rc -eq 0 ] && ! has "$out" "$(printf "place\t")"' "a folder that is no longer personal is not offered" "$out"
-export CLAUDE_PLUGIN_DATA="$TMP/data"
+export HG_RECORD_DATA="$TMP/data"
+
+# ===== 19b. the plugin runs for this session only =========================================================================================
+W="$TMP/one-session"; mkdir -p "$TMP/no-claude/plugins"
+out="$(CLAUDE_CONFIG_DIR="$TMP/no-claude" psetup --root "$W-a" --language pl)"
+has "$out" $'plugin\tsession' && has "$out" $'ask\thg działa teraz tylko w tej rozmowie. Zainstalować je na stałe, żeby działało też w następnych?' \
+  && ok "with no installation setup asks about installing hg" || bad "with no installation setup asks about installing hg" "$out"
+printf '%s\n' "$out" | grep '^ask	' > "$TMP/s12.txt"; words_ok "$TMP/s12.txt" "the S12 line"
+out="$(CLAUDE_CONFIG_DIR="$TMP/no-claude" psetup --root "$W-a" --language pl)"
+has "$out" $'plugin\tsession' && bad "a second run does not ask again" "$out" || ok "a second run does not ask again"
+other="$($PY -c 'import json,sys; print(json.dumps({"plugins": {"hg@x": [{"scope": "project", "projectPath": sys.argv[1]}], "hg-probe@x": [{"scope": "user"}]}}))' "$(real "$W-b")")"
+printf '%s\n' "$other" > "$TMP/no-claude/plugins/installed_plugins.json"
+out="$(CLAUDE_CONFIG_DIR="$TMP/no-claude" psetup --root "$W-b")"; out2="$(CLAUDE_CONFIG_DIR="$TMP/no-claude" psetup --root "$W-c")"
+! has "$out" $'plugin\tsession' && has "$out2" $'plugin\tsession' && ok "an installation for one folder counts only there" || bad "an installation for one folder counts only there" "$out $out2"
+out="$(psetup --root "$W-d")"
+has "$out" $'plugin\tsession' && bad "installed for the account: no question" "$out" || ok "installed for the account: no question"
+for f in "$P/CLAUDE.md" "$PLUGIN/templates/workspace/CLAUDE.md"; do
+  grep -qF 'no skill whose name starts with `hg:`, the plugin is not installed here' "$f" && ok "CLAUDE.md speaks to a session without the plugin: ${f##*/templates/}" || bad "CLAUDE.md speaks to a session without the plugin" "$f"
+done
 
 # ===== 20. a folder copied to a cloud ===================================================================================================
 mkdir -p "$TMP/cloud"
@@ -499,11 +564,11 @@ out="$(hg setup --personal --root "$S" --language pl --focus 'Mój cennik prywat
 t '[ $rc -eq 0 ] && cmp -s "$S/.claude/hg.json" "$TMP/s-hg.json" && [ ! -e "$S/vault/projects/moj-cennik-prywatny" ] && ! has "$out" "$(printf "project\t")" && has "$out" "$(printf "mode\tshared")"' \
   "--focus in a shared folder adds no project and leaves hg.json as it was" "rc=$rc $out"
 data="$(in_dir "$E" today-data)"; rc=$?
-first="$(cat "$CLAUDE_PLUGIN_DATA/places" | tr -d '\r' | while IFS= read -r p; do [ -f "$p/.claude/hg.json" ] && grep -q '"personal"' "$p/.claude/hg.json" && { printf '%s' "$p"; break; }; done)"
+first="$(tr -d '\r' < "$HG_RECORD_DATA/places" | while IFS= read -r p; do [ -f "$p/.claude/hg.json" ] && grep -q '"personal"' "$p/.claude/hg.json" && printf '%s\n' "$p"; done | tail -n 1)"  # the place used last
 printf '%s' "$data" | jtrue 'd["mode"]=="none" and sorted(d)==["mode","places","say"] and len(d["places"])>0' \
   && has "$data" "\"pl\": \"Ten folder nie jest miejscem na notatki. Twoje notatki są w folderze $first: otwórz go w aplikacji i tam napisz „zapisz”.\"" \
   && ok "today-data with no hg.json: mode none, the places and K13b, no briefing" || bad "today-data with no hg.json: mode none, the places and K13b, no briefing" "rc=$rc first=$first $data"
-data="$(CLAUDE_PLUGIN_DATA="$TMP/no-places" in_dir "$E" today-data)"
+data="$(HG_RECORD_DATA="$TMP/no-places" in_dir "$E" today-data)"
 printf '%s' "$data" | jtrue 'd["places"]==[] and d["say"]["en"]=="This folder is not a place for notes yet. Write \"start\" and I will set one up here."' \
   && ok "today-data with no hg.json and no place: K13a" || bad "today-data with no hg.json and no place: K13a" "$data"
 printf '%s' "$data" > "$TMP/td-none.txt"; words_ok "$TMP/td-none.txt" "today-data with no hg.json"

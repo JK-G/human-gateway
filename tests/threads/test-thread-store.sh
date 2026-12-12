@@ -644,12 +644,16 @@ for args, reason, score, label in ((("Orchard irrigation plan",), "title", "100"
 rc, cands, verdict, out = find("Orchard irrigation plan")
 check(verdict == "one", "find: one candidate of 60 or more is verdict one", out)
 rc, cands, verdict, out = find("moisture study")
-check(verdict == "several" and says(out) == [TE["W2"].format(titles='"Orchard irrigation plan"')],
-      "find: only a weaker candidate is verdict several, with W2", out)
+def asks(out):
+    ASKED.extend(r[0] for r in rows(out, "ask"))
+    return [r[0] for r in rows(out, "ask")]
+ASKED = []
+check(verdict == "maybe" and asks(out) == [TE["W2b"].format(title="Orchard irrigation plan")] and not says(out),
+      "find: a single weaker candidate is verdict maybe, a yes or no question", out)
 rc, cands, verdict, out = find("orchard")
 check(verdict == "several" and [c[0] for c in cands] == ["orchard-harvest", "orchard-irrigation-plan"],
       "find: two strong candidates, several, ties by last activity", cands)
-check(says(out) == [TE["W2"].format(titles='"Orchard harvest", "Orchard irrigation plan"')], "find: W2 names the candidates in order", out)
+check(asks(out) == [TE["W2"].format(titles='"Orchard harvest", "Orchard irrigation plan"')], "find: W2 names the candidates in order", out)
 rc, cands, verdict, out = find("quince jam")
 check(rc == 0 and verdict == "none" and not cands and not says(out), "find: no candidate, verdict none, exit 0", out)
 rc, cands, verdict, out = find("orchard", "--all")
@@ -690,6 +694,68 @@ rc2, out2, err2 = run(E, "find", "--page", "wiki/soil.md")
 check(rc == 0 and rc2 == 0 and "Traceback" not in err + err2 and rows(out2, "candidate")[0][0] == "orchard-irrigation-plan",
       "find skips links of a log edited by hand that are not links", out + err + out2 + err2)
 
+# the reason project: the only live thread of the topic a session is about
+S1 = os.path.join(TMP, "one-topic")
+def hg_setup(*args):
+    import subprocess
+    env = {k: v for k, v in os.environ.items() if k != "CLAUDE_PROJECT_DIR"}
+    done = subprocess.run([sys.executable, os.path.join(TOOLS, "setup_workspace.py")] + list(args), env=env, capture_output=True)
+    check(done.returncode == 0, "setup for the topic tests: %s" % args[-1], done.stdout + done.stderr)
+hg_setup("--personal", "--new", "--root", S1, "--language", "pl", "--focus", "Ogród")
+w1 = Path(S1) / "vault" / "wiki" / "concepts"
+(w1 / "a.md").write_text("---\ntitle: Pierwsza strona\nproject: ogrod\n---\nx\n", encoding="utf-8")
+(w1 / "b.md").write_text("---\ntitle: Druga strona\nproject: cennik\n---\nx\n", encoding="utf-8")
+def find1(*args, **kw):
+    rc, out, err = run(S1, "find", *args, **kw)
+    return rows(out, "candidate"), (rows(out, "verdict") or [[""]])[0][0], out
+cands, verdict, out = find1("zakup nasion")
+check(verdict == "none", "find in a folder with one topic and no thread: none", out)
+run(S1, "new", "Grządki i podlewanie")
+check(card(S1, "grzadki-i-podlewanie")["project"] == "ogrod" and card(S1, "grzadki-i-podlewanie")["folders"] == [],
+      "new in a folder with one topic: the card has that topic and no folder", card(S1, "grzadki-i-podlewanie"))
+cands, verdict, out = find1("zakup nasion")
+check(verdict == "maybe" and cands[0][:3] == ["grzadki-i-podlewanie", "45", "project"] and asks(out) == [TP["W2b"].format(title="Grządki i podlewanie")],
+      "find: the only live thread of the folder's only topic is asked about, never taken silently", out)
+run(S1, "set", "grzadki-i-podlewanie", "project", "", "--by", "person")
+cands, verdict, out = find1("zakup nasion")
+check(verdict == "maybe" and cands[0][2] == "project", "find: a card with no topic, in a folder with one topic", out)
+far1 = {"HG_HOME": S1}
+cands, verdict, out = find1("zakup nasion", project=O2, env=far1)
+check(verdict == "none", "find outside home: the topic does not count", out)
+run(S1, "new", "Inny plan")
+cands, verdict, out = find1("zakup nasion")
+check(verdict == "none" and not cands, "find: with two live threads of the topic the topic decides nothing", out)
+run(S1, "stage", "inny-plan", "done", "--by", "person")
+hg_setup("--personal", "--root", S1, "--focus", "Cennik")
+cands, verdict, out = find1("zakup nasion")
+check(verdict == "none", "find in a folder with two topics and no page: the topic is not guessed", out)
+run(S1, "new", "Bez tematu")
+check(card(S1, "bez-tematu")["project"] == "", "new in a folder with two topics and no page: no topic")
+run(S1, "log", "bez-tematu", "Strona.", "--made", "vault/wiki/concepts/b.md")
+run(S1, "log", "grzadki-i-podlewanie", "Strona.", "--made", "vault/wiki/concepts/a.md")
+(w1 / "c.md").write_text("---\ntitle: Trzecia strona\nproject: cennik\n---\nx\n", encoding="utf-8")
+cands, verdict, out = find1("rabaty", "--page", "vault/wiki/concepts/c.md")
+check(verdict == "maybe" and cands[0][:3] == ["bez-tematu", "45", "project"],
+      "find --page: a thread whose pages belong to the page's topic", out)
+# another name is exact or a question: a longer text that holds it may be another topic
+run(E, "new", "Garden shed", "--alias", "new roof", day="2026-12-01")
+rc, cands, verdict, out = find("new roof for the bicycle shop")
+check(verdict == "maybe" and cands[0][:3] == ["garden-shed", "55", "alias_phrase"] and asks(out) == [TE["W2b"].format(title="Garden shed")],
+      "find: a longer text around another name is asked about, never taken silently", out)
+run(E, "alias", "orchard-harvest", "add", "orchard")
+rc, cands, verdict, out = find("orchard")
+check(verdict == "one" and cands[0][0] == "orchard-harvest" and len(cands) == 2,
+      "find: after a pick the same name is verdict one, and the thread is the first candidate", out)
+run(E, "log", "orchard-irrigation-plan", "Page again.", "--link", "wiki/soil.md")
+rc, cands, verdict, out = find("orchard", "--page", "wiki/soil.md")
+check(verdict == "several", "find: the name of one thread and the page of another stay a question", out)
+# a new thread for another session: that session's pages, not this one's
+other = "0b5e0000-0000-4000-8000-00000000000a"
+rc, out, err = run(S1, "new", "Z kolejki", "--session", other, "--by", "person")
+check(rc == 0 and card(S1, "z-kolejki")["project"] == "", "new --session: no topic is taken from the session that runs the command", out + err)
+run(S1, "new", "Jawny", "--project", "ogrod")
+check(card(S1, "jawny")["project"] == "ogrod", "new --project is kept as given")
+
 # ---- sentences: Polish ones in the Polish folder, no dashes, no forbidden words ------------------------------------
 rc, out, err = run(P, "rename", "modul-glosowy", "Moduł mowy", "--by", "person")
 check(says(out) == [TP["W7"].format(title="Moduł mowy")], "W7 in Polish", out)
@@ -705,7 +771,8 @@ check(says(out) == [TP["W6"].format(a="Ręczna karta", b="Moduł mowy")] and eve
 run(P, "new", "Cennik sklepu", day="2026-12-01")
 run(P, "new", "Cennik hurtowy", day="2026-12-02")
 rc, out, err = run(P, "find", "cennik")
-check(says(out) == [TP["W2"].format(titles="„Cennik hurtowy”, „Cennik sklepu”")], "W2 in Polish", out)
+check(asks(out) == [TP["W2"].format(titles="„Cennik hurtowy”, „Cennik sklepu”")], "W2 in Polish", out)
+SAYS.extend(ASKED)
 bad = [s for s in SAYS if "—" in s or "–" in s]
 check(SAYS and not bad, "no em or en dash in any say line (%d lines)" % len(SAYS), bad)
 hits = [(s, words.hits(s)) for s in SAYS if words.hits(s)]

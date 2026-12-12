@@ -599,6 +599,30 @@ settime "$H/vault/wiki/older-page.md" 2026-12-01T08:00:00
 KIT_TODAY=2026-12-04 hook "$H" stop "$(pl "$SM" "$H")" >/dev/null
 t '[ "$(jget "$(sess "$H" "$SM").json" "d[\"files\"].get(\"vault/wiki/shell-made.md\", {}).get(\"via\")")" = "['"'"'mtime'"'"']" ] && [ "$(jget "$(sess "$H" "$SM").json" "\"vault/wiki/older-page.md\" in d[\"files\"]")" = False ]' \
   "a page changed since the last read and seen by no hook counts by its time" "$(cat "$(sess "$H" "$SM").json")"
+# a session that starts within the second in which another page was written: that page is not the session's
+cat > "$TMP/window.py" <<'PY'
+import os, sys, time
+from pathlib import Path
+TOOLS, H = sys.argv[1:3]
+sys.path.insert(0, TOOLS)
+import kit_registry as kr, thread_base as tb, record
+SN, conf = "aaaaaaaa-0000-4000-8000-0000000000ef", kr.load_conf(H)
+second = int(time.time()) + 100
+real, time.time = time.time, lambda: second + 0.6
+try:
+    tb.append_line(tb.session_file(H, SN, "events"), {"e": "start", "at": tb.now_text(), "cwd": H, "t": record._clock()})
+finally:
+    time.time = real
+for name, at in (("window-before", second + 0.3), ("window-after", second + 0.9)):
+    page = Path(H) / "vault" / "wiki" / (name + ".md")
+    page.write_text("x\n", encoding="utf-8")
+    os.utime(str(page), (at, at))
+record._scan_pages(Path(H), conf, SN, {})
+print(" ".join(sorted(Path(l["path"]).stem for l in tb.read_lines(tb.session_file(H, SN, "events")) if l.get("via") == "mtime")))
+PY
+out="$(cd "$TMP" && $PY "$TMP/window.py" "$TOOLS" "$H" 2>&1 | tr -d '\r')"
+t '[ "$out" = window-after ]' "a page written earlier in the second a session starts in is not the session's" "$out"
+rm -f "$H/vault/wiki/window-before.md" "$H/vault/wiki/window-after.md" "$(sess "$H" aaaaaaaa-0000-4000-8000-0000000000ef).events.jsonl"
 
 # ===== 9. doctor =====================================================================================================
 D="$TMP/fresh"; hg setup --personal --new --root "$D" --language en >/dev/null
