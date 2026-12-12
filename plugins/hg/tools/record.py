@@ -295,7 +295,7 @@ def _start(root, conf, payload):
     first = not any(line.get("e") == "start" for line in tb.read_lines(events))
     line = {"e": "start", "at": tb.now_text(), "cwd": folder, "source": _str(payload.get("source")),
             "model": _str(payload.get("model")), "transcript": _str(payload.get("transcript_path")),
-            "attended": tb.attended(), "t": int(time.time())}  # t: the real clock, for the page scan window
+            "attended": tb.attended(), "t": _clock()}  # t: the real clock, for the page scan window
     parent = os.environ.get("CLAUDE_CODE_SESSION_ID", "").strip()
     if tb.valid_sid(parent) and parent != sid:
         line["parent"] = parent
@@ -385,6 +385,12 @@ def on_write(root, conf, payload, rel):
                           "agent": str(payload.get("agent_id") or "")})
 
 
+def _clock():
+    """The real time to the millisecond. Whole seconds would open the scan window before the session started, and a
+    page written in that part of a second would count as the session's."""
+    return int(time.time() * 1000) / 1000
+
+
 def _scan_pages(home, conf, sid, rec):
     """Pages under <vault>/wiki/ and <vault>/projects/ changed since the session's last scan (else its start) that
     no hook saw: the edit went through Bash or PowerShell. Each scan leaves a scan line, so a fold, which moves
@@ -402,7 +408,7 @@ def _scan_pages(home, conf, sid, rec):
         if since is None:
             return
         since_text = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(since))
-    scanned = {"e": "scan", "at": tb.now_text(), "t": int(time.time())}
+    scanned = {"e": "scan", "at": tb.now_text(), "t": _clock()}
     files = rec.get("files") if isinstance(rec.get("files"), dict) else {}
     known = {k.casefold() for k in files}
     for line in lines:  # writes the hook saw after the last fold
