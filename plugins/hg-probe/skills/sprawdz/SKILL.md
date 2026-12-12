@@ -132,8 +132,9 @@ właściciel hg, żeby zdecydować, jak dać hg tej osobie. Do osoby pisz po pol
    która wykonała haczyk: zapisz samą liczbę.
 
 7. **Panel obok czatu (osobna wtyczka `hg-probe-panel`).** Panel nie należy do tej wtyczki. Pokazuje go
-   osobna, nieobowiązkowa wtyczka `hg-probe-panel`, która zostawia w folderze roboczym plik `.hg-probe-panel`.
-   Sprawdź, czy ten plik jest.
+   osobna, nieobowiązkowa wtyczka `hg-probe-panel`. Otwiera go komenda `/hg-probe-panel` albo uruchomienie tej
+   umiejętności. Osoba przechodzi w nim osiem kroków, a wyniki trafiają do pliku `.hg-probe-panel` w folderze
+   roboczym. Sprawdź, czy ten plik jest.
 
    Bash:
    ```
@@ -147,10 +148,11 @@ właściciel hg, żeby zdecydować, jak dać hg tej osobie. Do osoby pisz po pol
 
    Jeśli plik jest, przeczytaj go narzędziem Read i zapisz w raporcie to zdanie:
    "Znacznik wtyczki hg-probe-panel znaleziony. Jego treść:", a pod nim treść pliku bez zmian w bloku kodu.
+   Kroki z dopiskiem "nie sprawdzono" wymień w sekcji 11 raportu. Nie wykonuj ich za osobę i nie zmieniaj pliku.
    Jeśli pliku nie ma, zapisz dokładnie to zdanie:
    "Nie znaleziono znacznika wtyczki hg-probe-panel, co znaczy, że albo ta wtyczka nie została dodana,
-   albo jej kod tu się nie wczytał."
-   Nie zgaduj, która z tych dwóch możliwości zaszła, i nie pytaj o to osoby.
+   albo jej kod tu się nie wczytał, albo nie mogła zapisać pliku w tym folderze."
+   Nie zgaduj, która z tych możliwości zaszła, i nie pytaj o to osoby.
 
 8. **Folder roboczy i widoczność pliku.** Zapisz ścieżkę folderu roboczego z kroku 5 (po zamianie) i to, czy
    leży w folderze domowym osoby lub na literze dysku. Raport z kroku 11 jest próbą widoczności: jeśli osoba
@@ -175,7 +177,7 @@ właściciel hg, żeby zdecydować, jak dać hg tej osobie. Do osoby pisz po pol
     ```markdown
     # hg-probe: raport środowiska
 
-    Data: RRRR-MM-DD GG:MM (z kroku 6). Wersja hg-probe: 0.1.0.
+    Data: RRRR-MM-DD GG:MM (z kroku 6). Wersja hg-probe: 0.1.1.
 
     ## 1. Miejsce (odpowiedź osoby)
     ## 2. System operacyjny
