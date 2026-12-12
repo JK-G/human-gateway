@@ -51,9 +51,17 @@ there that it is not available yet.
   others), and when another place for notes is recorded on this computer and `--new` is not given. With `--here`
   the names already at the top of the folder go into `.git/info/exclude`, never into the tracked `.gitignore`.
   Without `--root` the folder is the current one, never the top of a repository it lies in.
-- `--focus '<text>'` adds a project named after the person's words. In a shared folder it adds nothing. The run that creates `hg.json` also prints the
-  session rules as `context` lines, because the session-start hook of that first session ran before the file
-  existed.
+- `--focus '<text>'` adds a project named after the person's words. The skill passes a name of two to five words; a
+  longer text is cut at a whole word, at 80 characters. The slug, which starts the file name of every page about the
+  topic, has at most 24 characters, or the longer form or a number when another topic already has it. In a shared
+  folder `--focus` adds nothing.
+- The run that creates `hg.json` also prints the session rules as `context` lines, because the session-start hook of
+  that first session ran before the file existed. When the plugin was loaded for this session only
+  (`claude --plugin-dir`) and no installation covers the folder, it prints `plugin<TAB>session` and a question, and
+  the skill offers to install the plugin for the whole account.
+- `CLAUDE.md` of both kinds of folder tells Claude what to do in a session with no `hg:` skills: say that the plugin
+  is missing and how to install it, and write no page. Without the plugin nothing else tells it.
+  Folders set up before this line existed do not get it: setup never changes a file that is there.
 - Git is used silently when it is there: `git init` and the ignore rules. Nothing is ever committed. Only the
   folder's own `.git` counts. Without git a personal folder still works: `vault/raw/` then takes files with no
   ignore check, because nothing can be committed. In a personal folder `bin/hg-tool` finds the root from the current
@@ -66,9 +74,10 @@ there that it is not available yet.
   and the sentence that points to them.
 - In a personal folder `hg-tool publish check`, `commit` and `withdraw` exit 2, and the Bash guard blocks `git`
   commands that record or send changes (commit, push, pull, merge, rebase, cherry-pick, am, revert, remote).
-- The places for notes on this computer are listed in the file `places` in the plugin's per-machine data folder
-  (`CLAUDE_PLUGIN_DATA`, else `~/.cache/hg`), one path per line, so a second folder set up on the same computer is
-  asked about once.
+- The places for notes on this computer are listed in the file `places` in `~/.cache/hg`, one path per line, the one
+  used last at the end, so a second folder set up on the same computer is asked about once, with the place used last.
+  Each session started in a personal folder moves it to the end, so a renamed folder is found under its new name. A
+  folder under the computer's temporary folder is never listed.
 
 ### Keeping a note
 
@@ -126,9 +135,12 @@ git.
 - The session rule sends Claude to `/hg:thread` when a session leaves a lasting trace (a file changed, a page
   written, a decision made), or when you name a topic, ask where it stands or want to return to it. A question
   alone starts no thread.
-- Claude runs `hg-tool thread find` with the topic in your words. With one match it adds the entry there and says
-  nothing. With several it asks which one. With none it creates a thread and tells you in one sentence, which you
-  can answer to join it with another thread.
+- Claude runs `hg-tool thread find` with the topic in your words. With one sure match it adds the entry there and
+  says nothing. With one weak match, for example the only live thread of the project this session is about, it asks
+  you yes or no. With several it asks which one. With none it creates a thread and tells you in one sentence, which
+  you can answer to join it with another thread. After your answer it adds your name for the topic to the thread, so
+  the same name does not bring the question again. A longer text that holds such a name still does.
+- A new thread gets the project of the pages the session wrote, or the folder's only project.
 - Sessions that changed files and reached no thread wait in a queue for 14 days. `/hg:today`, `/hg:dayend` and
   `DASHBOARD.md` say how many there are, and "przypisz sesje" ("sort my sessions") goes through them one at a time.
 - `/hg:today` and `DASHBOARD.md` list the live threads, newest first, with their next step. At session start Claude

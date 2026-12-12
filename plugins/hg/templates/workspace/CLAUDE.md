@@ -3,6 +3,11 @@
 A department workspace built on the Human Gateway plugin `hg`. This repo holds the content; commands,
 hooks and tools come from the plugin. Write to people in {{CONTENT_LANGUAGE}}.
 
+If this session has no skill whose name starts with `hg:`, the plugin is not installed here. Say so before anything
+else: without it nothing checks what is written. Tell the person to type `/setup`, which installs it. Until then you
+may read this folder, but write no page and start none of hg's tools by their path. An agent
+started by another session ignores this paragraph.
+
 ## Map
 
 | Path | Purpose |

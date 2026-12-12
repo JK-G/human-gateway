@@ -42,8 +42,8 @@ DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 URL_RE = re.compile(r"https?://\S+")
 UUID_RE = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
 WORD_RE = re.compile(r"[^\W_]+")
-SCORES = (("title", 100), ("alias", 90), ("page", 80), ("phrase", 70), ("folder", 60), ("page_title", 50),
-          ("tag", 40))
+SCORES = (("title", 100), ("alias", 90), ("page", 80), ("phrase", 70), ("folder", 60), ("alias_phrase", 55),
+          ("page_title", 50), ("project", 45), ("tag", 40))
 STRONG = 60
 NARROW = ("title", "alias", "page", "folder")  # the reasons that count outside home without --wide
 TOUCHING_OPS = ("hand_edit", "merge_into", "merge_from", "undo")
@@ -477,6 +477,21 @@ def _free_id(home, conf, title):
         n += 1
 
 
+def page_projects(home, conf, refs):
+    """The topics (projects) the pages belong to, without cross."""
+    found = {str((tb.page_front(tb.page_abs(home, conf, ref))[0] or {}).get("project") or "") for ref in refs}
+    return found - {"", "cross"}
+
+
+def own_project(home, conf, folder, refs):
+    """The one topic a session is about: the topic of the pages it wrote, else, inside home, the only topic the
+    folder has. '' when there is none or more than one."""
+    found = page_projects(home, conf, refs)
+    if not found and not tb.outside(home, folder):
+        found = set(kr.projects(conf))
+    return found.pop() if len(found) == 1 else ""
+
+
 def cmd_new(home, conf, argv):
     opts, pos, actor, session, own = parse(argv, values=("--stage", "--project", "--parent", "--state"),
                                            repeated=("--alias", "--tag", "--folder"))
@@ -519,10 +534,14 @@ def cmd_new(home, conf, argv):
         alias = tb.one_line(raw)
         if alias and tb.fold(alias) != tb.fold(title) and not has_folded(aliases, alias):
             aliases.append(alias)
+    if "--project" in opts:
+        project = tb.one_line(opts["--project"])
+    else:
+        project = own_project(home, conf, here, tb.unlogged_pages(home, conf, session))
     tid = _free_id(home, conf, title)
     card = tb.new_card(title, polish=tb.is_polish(conf))
     card.update(id=tid, stage=stage, state=state, tags=tags, folders=folders, aliases=aliases,
-                project=tb.one_line(opts.get("--project") or ""), parent=parent)
+                project=project, parent=parent)
     check_state(card, state)
     tb.save_card(home, conf, card)
     event = tb.append_event(home, conf, tid, "create", tb.text(conf)["C1"], actor=actor, session=session,
@@ -988,6 +1007,9 @@ def _find_page(home, conf, raw):
 
 
 def cmd_find(home, conf, argv):
+    """The verdict: one (a single strong candidate, or a single one called exactly that while no other holds the
+    page: the first candidate line), maybe (a single weak one: a yes or no question), several, none. The reason
+    project: the candidate is the only live thread of the topic this session is about."""
     opts, pos, actor, session, own = parse(argv, values=("--folder",), repeated=("--page",),
                                            flags=("--all", "--wide"))
     texts = [tb.one_line(t) for t in pos if tb.one_line(t)]
@@ -1002,11 +1024,14 @@ def cmd_find(home, conf, argv):
     if opts.get("--folder"):
         import scan
         folder = scan.native_path(folder.strip())
-    pages = {_page_key(_find_page(home, conf, p)) for p in opts.get("--page", []) if p.strip()}
+    given = [_find_page(home, conf, p) for p in opts.get("--page", []) if p.strip()]
+    pages = {_page_key(ref) for ref in given}
+    about = own_project(home, conf, folder, given)
+    of_project = []  # the live threads of that topic
     narrow = tb.outside(home, folder) and not opts.get("--wide")
     folded = [tb.fold(t) for t in texts]
     scores = dict(SCORES)
-    found = []
+    rows = []
     for row in tb.index(home, conf):
         if row["stage"] not in tb.LIVE and not opts.get("--all"):
             continue
@@ -1018,20 +1043,22 @@ def cmd_find(home, conf, argv):
         if any(a in folded for a in aliases):
             reasons.add("alias")
         for t in folded:
-            for name in [title] + aliases:
-                if t != name and phrase(t, name):
-                    reasons.add("phrase")
+            if t != title and phrase(t, title):
+                reasons.add("phrase")
+            if any(t != a and phrase(t, a) for a in aliases):
+                reasons.add("alias_phrase")  # weak: a longer text that holds another name may be another topic
         if tb.folder_match(row["folders"], folder):
             reasons.add("folder")
         if any(t == tb.fold(tag) for t in folded for tag in row["tags"]):
             reasons.add("tag")
-        if pages or texts:
-            linked = []
+        linked = []
+        if pages or texts or (about and not row["project"]):
             for event in tb.active(tb.read_events(home, conf, row["id"])):
                 links = event.get("links")
                 for link in links if isinstance(links, list) else []:  # a log edited by hand: skip what is not a link
                     if isinstance(link, dict) and link.get("kind") == "page" and isinstance(link.get("ref"), str)                             and link["ref"] and link["ref"] not in linked:
                         linked.append(link["ref"])
+        if pages or texts:
             if pages and any(_page_key(ref) in pages for ref in linked):
                 reasons.add("page")
             if texts:
@@ -1040,8 +1067,16 @@ def cmd_find(home, conf, argv):
                     if any(t == ptitle or phrase(t, ptitle) for t in folded):
                         reasons.add("page_title")
                         break
+        if about and row["stage"] in tb.LIVE and (row["project"] or own_project(
+                home, conf, (row["folders"] or [home])[0], linked)) == about:
+            of_project.append(row["id"])
         if narrow:
             reasons &= set(NARROW)
+        rows.append((row, reasons))
+    found = []
+    for row, reasons in rows:
+        if of_project == [row["id"]] and not narrow:
+            reasons.add("project")
         if not reasons:
             continue
         ordered = [name for name, _ in SCORES if name in reasons]
@@ -1049,9 +1084,14 @@ def cmd_find(home, conf, argv):
                       "stage": row["stage"], "title": row["title"], "last": row["last"]})
     found.sort(key=lambda c: c["score"], reverse=True)  # index() gave last activity, then id: the sort is stable
     strong = [c for c in found if c["score"] >= STRONG]
+    named = [c for c in found if {"title", "alias"} & set(c["reasons"])]
+    if len(named) == 1 and not any("page" in c["reasons"] for c in found if c is not named[0]):
+        strong = named
     if len(strong) == 1:
         verdict = "one"
-    elif strong or found:
+    elif len(found) == 1:
+        verdict = "maybe"
+    elif found:
         verdict = "several"
     else:
         verdict = "none"
@@ -1061,6 +1101,8 @@ def cmd_find(home, conf, argv):
     for c in found:
         emit("candidate", c["id"], c["score"], ",".join(c["reasons"]), c["stage"], c["title"])
     emit("verdict", verdict)
+    if verdict == "maybe":
+        emit("ask", tb.text(conf)["W2b"].format(title=tb.safe(found[0]["title"])))
     if verdict == "several":
-        say(tb.text(conf)["W2"].format(titles=", ".join(tb.quote(conf, c["title"]) for c in found[:5])))
+        emit("ask", tb.text(conf)["W2"].format(titles=", ".join(tb.quote(conf, c["title"]) for c in found[:3])))
     return 0

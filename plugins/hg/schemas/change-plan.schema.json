@@ -47,12 +47,13 @@
           "values": {"type": "array", "items": {"type": "string"}, "description": "add_alias / add_source_ref: entries merged into the frontmatter list. add_source_ref entries are source references (src:<kind>:<date>:<h8>, from hg-tool raw-ref), wiki pages (wiki/...md) or journal days (journal/YYYY-MM-DD.md), never a raw path."},
           "frontmatter": {
             "type": "object",
-            "description": "set_frontmatter: only lifecycle keys may change.",
-            "propertyNames": {"enum": ["status", "superseded_by", "last_verified", "temporal"]},
+            "description": "set_frontmatter: only the lifecycle keys and the summary may change. The summary of a snapshot page never does.",
+            "propertyNames": {"enum": ["status", "superseded_by", "last_verified", "temporal", "summary"]},
             "properties": {
               "status": {"enum": ["active", "superseded", "retracted"]},
               "temporal": {"enum": ["living", "snapshot"]},
-              "last_verified": {"type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$"}
+              "last_verified": {"type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$"},
+              "summary": {"type": "string", "pattern": "^\\S[^\\r\\n]*$", "maxLength": 300, "description": "One sentence, on one line: what the index and /hg:wiki-query show for the page."}
             }
           },
           "rationale": {"type": "string", "minLength": 1},

@@ -119,6 +119,11 @@ def main():
         text = text.replace("\n" + thread_base.THREAD_RULE, "")
     print(text)
     sys.stdout.flush()
+    try:
+        if thread_base.attended() and solo.is_personal(root):
+            solo.remember_place(root)  # the place used last, under the name the folder has now
+    except Exception:
+        pass
     try:  # the session record: what the hook payload says about this session, and the threads it may continue
         payload = {}
         if not sys.stdin.isatty():

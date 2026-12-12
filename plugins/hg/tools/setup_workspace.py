@@ -71,6 +71,7 @@ QUIET_NAMES = ("desktop.ini", "thumbs.db")
 KEPT_AT_TOP = (".git", ".gitignore", ".gitattributes", ".claude")
 LOCAL_RULES = "CLAUDE.local.md"
 FOCUS_MAX = 80
+FOCUS_SLUG_MAX = 24  # the topic's slug starts the file name of every page about it
 
 # What the person reads, in the content language. Model-facing lines stay English.
 SAY = {
@@ -91,6 +92,7 @@ SAY = {
         "S9b": "Ten folder ma już własną historię zmian. Wybierz na notatki inny folder, na przykład nowy folder w "
                "Dokumentach.",
         "S10": "Masz już miejsce na notatki w folderze {path}. Założyć drugie tutaj?",
+        "S12": "hg działa teraz tylko w tej rozmowie. Zainstalować je na stałe, żeby działało też w następnych?",
         "rules": "# Moje zasady dla Claude'a\n\nTu są zasady, które podałeś Claude'owi dla tego folderu. Możesz je też "
                  "dopisać ręcznie, zwykłymi zdaniami.\n",
     },
@@ -113,6 +115,7 @@ SAY = {
         "S9b": "This folder already keeps its own change history. Pick another folder for your notes, for example a "
                "new folder in Documents.",
         "S10": "You already have a place for notes in the folder {path}. Set up a second one here?",
+        "S12": "hg works only in this conversation now. Install it for good, so that it works in the next ones too?",
         "rules": "# My rules for Claude\n\nHere are the rules you gave Claude for this folder. You can also add them "
                  "by hand, in plain sentences.\n",
     },
@@ -356,6 +359,31 @@ def add_project(root, args, report, slug=None, name=None, listed=False):
         report.line("note", "add \"%s\" to projects with: hg-tool conf-set project %s" % (slug, slug))
 
 
+TOPIC_HEAD = re.compile(r"# (.+): project context\s*")  # the first line of the template's CLAUDE.md
+
+
+def focus_slug(root, name, words=""):
+    """The slug of a topic the person named; words is the text before it was cut. A topic of this folder with that name
+    keeps the slug it has, whatever the case, the accents or the punctuation, and also when an earlier version cut
+    the name inside a word. Else the first free one of: the name in at most FOCUS_SLUG_MAX characters, the longer form,
+    a number added."""
+    conf = kr.load_conf(root)
+    projects = root / conf["VAULT_DIR"].strip("/") / "projects"
+    listed = kr.projects(conf)
+    base, longer = solo.slugify(name, FOCUS_SLUG_MAX), solo.slugify(name)
+    want = {solo.slugify(text, FOCUS_MAX * 2) for text in (name, words[:FOCUS_MAX]) if text.strip()}
+    for slug in listed:
+        try:
+            first = (projects / slug / "CLAUDE.md").read_text(encoding="utf-8").split("\n", 1)[0]
+        except (OSError, UnicodeDecodeError):
+            first = ""
+        head = TOPIC_HEAD.fullmatch(first)
+        if solo.slugify(head.group(1), FOCUS_MAX * 2) in want if head else slug in (base, longer):
+            return slug  # without the template's heading (the person changed it) the slug alone decides
+    tries = [base, longer] + ["%s-%d" % (base, n) for n in range(2, 100)]
+    return next((s for s in tries if s not in listed and not (projects / s).exists()), base)
+
+
 def git_out(root, *args):
     try:
         return subprocess.run(["git", "-c", "core.quotepath=off"] + list(args), cwd=str(root), capture_output=True)
@@ -565,7 +593,8 @@ def parse(argv):
     if args.timezone is not None and not re.fullmatch(r"[A-Za-z0-9_+./-]+", args.timezone):
         parser.error("--timezone must be a zone name such as Europe/Warsaw")
     if args.focus is not None:
-        args.focus = " ".join(args.focus.split())[:FOCUS_MAX].strip()
+        args.words = " ".join(args.focus.split())
+        args.focus = solo.cut_words(args.focus, FOCUS_MAX)
         if not args.focus:
             parser.error("--focus must hold some words")
     if (args.focus is not None or args.here or args.new) and not args.personal:
@@ -631,7 +660,7 @@ def main(argv):
         add_project(root, args, report)
     focus = None
     if args.focus:
-        focus = (solo.slugify(args.focus), args.focus)
+        focus = (focus_slug(root, args.focus, args.words), args.focus)
         add_project(root, args, report, slug=focus[0], name=focus[1], listed=True)
     if personal:
         personal_git_init(root, report)
@@ -653,7 +682,8 @@ def main(argv):
 
 
 def say_personal(root, args, created, personal, focus):
-    """The mode line, the session rules as context lines when this run created hg.json, then what the person reads."""
+    """The mode line, the session rules as context lines when this run created hg.json, then what the person reads,
+    and the question about installing when the plugin runs for this session only."""
     print("mode\t%s" % ("personal" if personal else "shared"))
     if focus:
         print("project\t%s\t%s" % focus)
@@ -671,11 +701,14 @@ def say_personal(root, args, created, personal, focus):
     if synced:
         lines.append(t["S1b"])
     if focus:
-        lines += [t["S3"].format(name=today_inline(focus[1])), t["S4"], t["S5"]]
+        lines += [t["S3"].format(name=today_inline(focus[1])).replace("\u2026.", "\u2026"), t["S4"], t["S5"]]
         if not synced:
             lines.append(t["S6"])
     for line in lines:
         print("say\t%s" % line)
+    if created and not solo.plugin_stays(root):
+        print("plugin\tsession")
+        print("ask\t%s" % t["S12"])
 
 
 if __name__ == "__main__":

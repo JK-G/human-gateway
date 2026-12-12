@@ -4,17 +4,20 @@
 A folder is personal when .claude/hg.json parses as an object whose "mode" is exactly the string "personal".
 Anything else, a missing key, another value or a broken file, is shared: every folder made before this key
 existed stays what it was. Only `hg-tool setup --personal` writes the value; no tool changes it.
+It also holds the list of places for notes on this computer and how a name is cut.
 
 Usage: hg-tool mode       prints personal, shared, or none when .claude/hg.json is missing. Always exits 0.
 
 Not one of the files CI copies, so a change here never makes a shared folder's copies differ. Imports the
 standard library and kit_registry only, and starts no process except where a function says so.
 """
+import json
 import os
 import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import unicodedata
 from pathlib import Path
 
@@ -73,7 +76,7 @@ def was_personal(root=None):
 
 def not_set_up(root=None):
     """today-data in a folder with no .claude/hg.json: the places for notes and the sentence to say, in both
-    languages (the first place, or an offer to set one up here)."""
+    languages (the place used last, or an offer to set one up here)."""
     found = places(exclude=kr.kit_root(root))
     say = {lang: (texts[1].format(path=found[0]) if found else texts[0]) for lang, texts in NOT_SET_UP.items()}
     return {"mode": "none", "places": found, "say": say}
@@ -134,6 +137,18 @@ def slugify(text, limit=SLUG_MAX):
     return slug if slug and slug not in ("cross", "unknown") else "notes"
 
 
+def cut_words(text, limit):
+    """One line of at most `limit` characters: a longer text ends at a whole word and gets an ellipsis. A word is cut
+    inside when less than half the limit would be left without it."""
+    text = " ".join(str(text).split())
+    if len(text) <= limit:
+        return text
+    cut = text[:limit - 1]
+    if not text[limit - 1].isspace() and cut.rfind(" ") >= limit // 2:
+        cut = cut[:cut.rfind(" ")]
+    return (cut.rstrip(" ,;:.(-\u2013\u2014\u201e\"'") or cut) + "\u2026"
+
+
 # ---- where the folder lies ------------------------------------------------------------------------------
 
 def _same_or_under(path, top):
@@ -176,13 +191,23 @@ def sync_root(root):
 
 
 # ---- the places for notes on this computer ---------------------------------------------------------------
-# One text file in the plugin's per-machine data folder, which bin/hg-tool exports as HG_DATA. One absolute folder
-# path per line. A line counts only while that folder's hg.json still says personal. With HG_DATA unset (a tool
-# run directly) nothing is read or written.
+# One text file in HG_RECORD_DATA, the folder bin/hg-tool exports as ~/.cache/hg for hooks and commands alike (HG_DATA
+# follows the plugin data variable, which only a hook has). One absolute folder path per line, the one used last at
+# the end. A line counts only while that folder's hg.json still says personal, and never for a folder under the
+# computer's temporary folder. With HG_RECORD_DATA unset (a tool run directly) nothing is read or written.
 
 def places_file():
-    data = os.environ.get("HG_DATA", "").strip()
+    data = os.environ.get("HG_RECORD_DATA", "").strip()
     return Path(data) / PLACES_FILE if data else None
+
+
+def temporary(path):
+    """The folder lies in a temporary folder of the computer: a trial, never somebody's place for notes. On macOS /tmp
+    is one beside the user's own. Python names the current folder when no temporary one can be written: that one is
+    not counted."""
+    tops = [_norm(tempfile.gettempdir())] + ([_norm("/tmp")] if sys.platform == "darwin" else [])
+    here = _norm(os.getcwd())
+    return any(_same_or_under(_norm(path), top) for top in tops if top != here)
 
 
 def _key(path):
@@ -190,7 +215,7 @@ def _key(path):
 
 
 def places(exclude=None):
-    """The folders recorded as places for notes that are still personal, oldest first, without `exclude`."""
+    """The folders recorded as places for notes that are still personal, the one used last first, without `exclude`."""
     path = places_file()
     if path is None:
         return []
@@ -200,7 +225,7 @@ def places(exclude=None):
         return []
     skip = _key(_norm(exclude)) if exclude is not None else None
     found, seen = [], set()
-    for line in lines:
+    for line in reversed(lines):
         line = line.strip()
         if not line:
             continue
@@ -208,30 +233,60 @@ def places(exclude=None):
         if key in seen or key == skip:
             continue
         seen.add(key)
-        if is_personal(Path(line)):
+        if is_personal(Path(line)) and not temporary(line):
             found.append(line)
     return found
 
 
 def remember_place(root):
-    """Append the folder to the places file, once. Returns True when a line was written."""
+    """Put the folder at the end of the places file, as the one used last. Setup calls it, and the start of every
+    session in a personal folder, so a folder that was renamed or moved is found again. Returns True when the file
+    changed. No other line is removed."""
     path = places_file()
-    if path is None:
+    if path is None or temporary(root):
         return False
     here = Path(root).resolve().as_posix()
     try:
-        have = path.read_text(encoding="utf-8").splitlines() if path.is_file() else []
+        have = [ln.strip() for ln in path.read_text(encoding="utf-8").splitlines() if ln.strip()] if path.is_file() else []
     except (OSError, UnicodeDecodeError):
-        have = []
-    if any(_key(_norm(line.strip())) == _key(_norm(here)) for line in have if line.strip()):
+        return False  # unreadable now: never replaced by a file with one line
+    want = _key(_norm(here))
+    if have and _key(_norm(have[-1])) == want:
         return False
+    lines = [ln for ln in have if _key(_norm(ln)) != want] + [here]
+    part = path.with_name("%s.%d.tmp" % (path.name, os.getpid()))
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        with open(path, "a", encoding="utf-8", newline="\n") as fh:
-            fh.write(here + "\n")
+        with open(part, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write("\n".join(lines) + "\n")
+        os.replace(str(part), str(path))
     except OSError:
+        try:
+            part.unlink()
+        except OSError:
+            pass
         return False
     return True
+
+
+# ---- will the plugin be here next time ---------------------------------------------------------------------
+
+def plugin_stays(root):
+    """False when the plugin runs for this session only (claude --plugin-dir) and no installation covers the folder,
+    so the next session opened here would have no hg and nothing would say so. An installed plugin runs from
+    .../plugins/cache/; the list of installations is Claude Code's own installed_plugins.json."""
+    parts = [p.casefold() for p in Path(__file__).resolve().parts]
+    if any(a == "plugins" and b == "cache" for a, b in zip(parts, parts[1:])):
+        return True
+    top = os.environ.get("CLAUDE_CONFIG_DIR", "").strip() or str(Path.home() / ".claude")
+    try:
+        data = json.loads((Path(top) / "plugins" / "installed_plugins.json").read_text(encoding="utf-8"))
+        plugins = data["plugins"]
+        entries = [e for key, found in plugins.items() if key.split("@")[0] == "hg" for e in found]
+        return any(e.get("scope") == "user" or (e.get("projectPath") and _norm(e["projectPath"]) == _norm(root))
+                   for e in entries)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return False
 
 
 # ---- lines for .git/info/exclude ------------------------------------------------------------------------

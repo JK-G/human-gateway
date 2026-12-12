@@ -182,6 +182,18 @@ out="$(hg validate-plan --root "$TMP" "$TMP/garbage.json" 2>&1)"; rc=$?
 
 P="vault/wiki/concepts/example--acme-notes-offline-sync.md"
 PH="$(hg canonicalize --hash "$TMP/$P")"
+set_fm() { printf "d['edits'].append(dict(op='set_frontmatter',page='%s',page_hash_expected='%s',frontmatter=%s,rationale='r',confidence=0.9))" "$1" "$2" "$3"; }
+jedit "$TMP/plan.json" "$TMP/summary.json" "$(set_fm "$P" "$PH" "dict(summary='Notes are kept on the phone first.',last_verified='2026-01-16')")"
+out="$(hg validate-plan --root "$TMP" --check-pages "$TMP/summary.json" 2>&1)"; rc=$?
+[ $rc -eq 0 ] && ok "set_frontmatter may change the summary of a living page" || bad "set_frontmatter may change the summary of a living page (rc=$rc)" "$out"
+plan_rule "a summary of two lines is rejected" edits.summary "$(set_fm "$P" "$PH" "dict(summary='One.'+chr(10)+'Two.')")"
+plan_rule "an empty summary is rejected" edits.summary "$(set_fm "$P" "$PH" "dict(summary='')")"
+plan_rule "a summary over 300 characters is rejected" edits.summary "$(set_fm "$P" "$PH" "dict(summary='x'*301)")"
+plan_rule "a summary that names a raw file is rejected" page.private_path "$(set_fm "$P" "$PH" "dict(summary='From vault/$RAWP')")"
+plan_rule "set_frontmatter still rejects any other key" edits.set_frontmatter "$(set_fm "$P" "$PH" "dict(project='cross')")"
+SNAP="vault/wiki/decisions/example--2026-01-20-acme-notes-local-first.md"
+grep -q '^temporal: snapshot' "$TMP/$SNAP" && ok "the fixture decision is a snapshot" || bad "the fixture decision is a snapshot" "$(head -12 "$TMP/$SNAP")"
+plan_rule "the summary of a snapshot page never changes (page.snapshot)" page.snapshot "$(set_fm "$SNAP" "$(hg canonicalize --hash "$TMP/$SNAP")" "dict(summary='Another choice.')")"
 jedit "$TMP/plan.json" "$TMP/stale.json" "d['edits'].append(dict(op='append',page='$P',page_hash_expected='$PH',section='Related',content='- x',rationale='r',confidence=0.5))"
 hg validate-plan --root "$TMP" --check-pages "$TMP/stale.json" >/dev/null 2>&1 \
   && ok "fresh page hash passes --check-pages" || bad "fresh page hash passes --check-pages"

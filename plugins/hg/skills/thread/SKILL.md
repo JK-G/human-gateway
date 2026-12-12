@@ -9,7 +9,7 @@ A thread is an index, not a container: its card says where a topic stands and wh
 log points to where the work really is (a page, a file, a link, a session). Never copy knowledge into a thread.
 Every change goes through `hg-tool thread`; never edit a card or a log yourself. Talk to the person in their
 language. What you tell them is a `say` line a tool printed, copied word for word and in order, or one of the
-sentences in the table below.
+sentences in the table below. An `ask` line is a question for AskUserQuestion, word for word.
 
 ## Steps
 
@@ -22,11 +22,18 @@ sentences in the table below.
    - Run `hg-tool thread find '<the topic in the person's words>'`, and add `--page <page>` for each page written
      or changed in this session. The tool matches the folder itself. Add `--wide` only when the person named the
      topic in this session.
-   - `verdict<TAB>one`: that is the thread. Say nothing about it; go to step 2.
-   - `verdict<TAB>several`: copy the `say` line and wait for the answer. "nowy wątek" or "new thread" means a new
-     one, as for `none`.
-   - `verdict<TAB>none`: run `hg-tool thread new '<a short title in the person's language>'` and copy its `say`
-     line. If the person then says it is the same topic as another thread, see step 6.
+   - `verdict<TAB>one`: the first `candidate` line is the thread. Say nothing about it; go to step 2.
+   - `verdict<TAB>maybe`: one thread may be the topic. Ask the `ask` line with AskUserQuestion at once, not at the
+     end of a long answer, with the answers **W2c** and **W2d**. On W2c it is that thread; on W2d make a new one, as
+     for `none`.
+   - `verdict<TAB>several`: ask the `ask` line with AskUserQuestion at once, with the titles it names and **W2e** as
+     the answers. On W2e make a new one, as for `none`.
+   - `verdict<TAB>none`: look first at the live threads listed at the start of this session. When one of them seems to
+     be this topic in other words, ask **W2b** with its title, with W2c and W2d as for `maybe`. Otherwise run
+     `hg-tool thread new '<a title of two to six words in the person's language>'` and copy its `say` line. If the
+     person then says it is the same topic as another thread, see step 6.
+   - After W2c, or a title picked in `several`, run `hg-tool thread alias <thread> add '<the name the person used for
+     the topic, two to five words>'`, so that the same name finds it next time without a question.
 2. **Log.** When the work of the turn is done, run
    `hg-tool thread log <thread> '<one sentence: what happened>'` with `--made <page>` for each page this session
    wrote or changed, and `--link <ref>` for a file, a link, a source reference or another thread. Logging says
@@ -75,7 +82,7 @@ sentences in the table below.
      folder that session ran in; never pass the row's `folder`, which is only a name to show) and propose the
      thread it finds, or a new one;
    - on the person's answer run `hg-tool thread attach <thread> --session <sid> --by person` (for a new thread,
-     `hg-tool thread new '<title>' --by person` first), or `hg-tool thread sessions --dismiss <sid> --by person`
+     `hg-tool thread new '<title>' --session <sid> --by person` first), or `hg-tool thread sessions --dismiss <sid> --by person`
      when the session should stay without a thread;
    - after an attach, for each `note<TAB>unlogged_page<TAB><page>` run
      `hg-tool thread log <thread> '<one sentence>' --made <page> --session <sid> --by person`.
@@ -103,6 +110,10 @@ sentences in the table below.
 | W10 | Na tym komputerze nie ma jeszcze miejsca na wątki. Otwórz folder z notatkami i napisz tam „zacznij”. | There is no place for threads on this computer yet. Open your notes folder and write "start" there. |
 | R3 | Których folderów na tym komputerze mam nie zapisywać? Podaj je albo napisz „nic nie wykluczaj”. | Which folders on this computer should I leave out? Name them or write "leave nothing out". |
 | R12 | Czy są foldery, których nie wolno zapisywać nigdy, na przykład z cudzymi danymi? Podaj je albo napisz „nie ma takich”. Tej listy nie da się potem skrócić. | Are there folders that must never be recorded, for example with someone else's data? Name them or write "there are none". This list cannot be shortened later. |
+| W2b | Czy to dalszy ciąg wątku „{title}”? | Is this a continuation of the thread "{title}"? |
+| W2c | **Tak, dopisz tam.** | **Yes, add it there.** |
+| W2d | **Nie, to nowy wątek.** | **No, this is a new thread.** |
+| W2e | **Nowy wątek.** | **A new thread.** |
 | X1 | Inni zobaczą tę zmianę dopiero wtedy, gdy ją opublikujesz. | Others see this change only once you publish it. |
 
 ## Rules

@@ -96,6 +96,7 @@ TEXT = {
     True: {
         "W1": "Założyłem nowy wątek „{title}”; jeśli to ten sam temat co inny wątek, napisz „połącz z” i jego nazwę.",
         "W2": "Do którego wątku to dopisać: {titles}? Możesz też napisać „nowy wątek”.",
+        "W2b": "Czy to dalszy ciąg wątku „{title}”?",
         "W3": "Wątek „{title}” jest teraz w etapie: {stage}.",
         "W4": "Tę zmianę robię tylko na Twoje słowo. Napisz, że tak ma być, a ją wprowadzę.",
         "W5": "Nie ma takiego wątku: {name}.",
@@ -159,6 +160,7 @@ TEXT = {
         "W1": 'I started a new thread, "{title}"; if this is the same topic as another thread, write "join with" '
               'and its name.',
         "W2": 'Which thread does this belong to: {titles}? You can also write "new thread".',
+        "W2b": 'Is this a continuation of the thread "{title}"?',
         "W3": 'The thread "{title}" is now in the stage: {stage}.',
         "W4": "I make this change only on your word. Tell me it should be so and I will make it.",
         "W5": "There is no such thread: {name}.",

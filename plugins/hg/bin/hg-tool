@@ -112,7 +112,8 @@ if [ "$is_hook" = 0 ]; then
 fi
 export HG_TOOLS="$TOOLS"
 
-# The per-machine files that say which folders are recorded in threads (record-scope, record-seen). Not HG_DATA:
+# The per-machine files that say which folders are recorded in threads (record-scope, record-seen) and where the
+# places for notes are (places, solo.py). Not HG_DATA:
 # that one follows the plugin data variable, which a hook process has and a Bash tool command has not, so a scope
 # written by a command would never be read by a hook. This one is the same for both.
 export HG_RECORD_DATA="${HG_RECORD_DATA:-${HOME:+$HOME/.cache/hg}}"
@@ -139,7 +140,7 @@ detect_python() {
   return 1
 }
 
-# The plugin's per-machine data folder: the Python command and the list of places for notes (solo.py).
+# The plugin's per-machine data folder: the Python command.
 export HG_DATA="${CLAUDE_PLUGIN_DATA:-${HOME:-.}/.cache/hg}"
 cache="$HG_DATA/python-cmd"
 if [ -z "${HG_PYTHON:-}" ] && [ -r "$cache" ]; then

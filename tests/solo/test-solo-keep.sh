@@ -13,7 +13,13 @@ WORDS="$REPO_ROOT/tests/solo/words.py"
 TMP="$(temp_dir hg-solo-keep)"
 trap 'rm -rf "$TMP"' EXIT
 unset CLAUDE_PROJECT_DIR OneDrive OneDriveCommercial OneDriveConsumer
-export CLAUDE_PLUGIN_DATA="$TMP/data"   # the places file of this test, never the user's own cache
+export CLAUDE_CODE_ENTRYPOINT=cli CLAUDE_CODE_SESSION_ATTENDED=1   # somebody is there to answer, whoever starts the suite
+export CLAUDE_PLUGIN_DATA="$TMP/data"
+export HG_RECORD_DATA="$TMP/data"        # the places file of this test, never the user's own cache
+mkdir -p "$TMP/os-temp" "$TMP/claude/plugins"
+export TMPDIR="$TMP/os-temp"             # a folder under the computer's temporary folder is never a place for notes
+export CLAUDE_CONFIG_DIR="$TMP/claude"   # hg counts as installed for the account, whatever this computer has
+printf '{"version": 2, "plugins": {"hg@human-gateway": [{"scope": "user"}]}}\n' > "$TMP/claude/plugins/installed_plugins.json"
 export KIT_TODAY=2026-11-17
 PASS=0; FAIL=0
 ok()   { PASS=$((PASS+1)); echo "ok   - $1"; }
@@ -86,6 +92,10 @@ t '[ "$(first_field "$out" kept 2)" = vault/raw/nowy-cennik/sources/2026-11-17-p
 printf 'x\n' > "$P/vault/inbox/keep-c.md"
 out="$(k vault/inbox/keep-c.md --title '?!; ...')"
 t '[ "$(first_field "$out" kept 2)" = vault/raw/nowy-cennik/sources/2026-11-17-notes.md ]' "a title of punctuation gives notes" "$out"
+printf 'Ustalenia po rozmowie o cenniku hurtowym i o tym, co robimy dalej z rabatami (3.11.2026).\nTreść.\n' > "$P/vault/inbox/keep-l.md"
+out="$(k vault/inbox/keep-l.md)"
+grep -qxF 'title: "Ustalenia po rozmowie o cenniku hurtowym i o tym, co robimy dalej z rabatami…"' "$P/$(first_field "$out" kept 2)" \
+  && ok "a long first line becomes a title cut at a whole word" || bad "a long first line becomes a title cut at a whole word" "$out $(head -n 8 "$P/$(first_field "$out" kept 2)")"
 
 # ===== 3. a secret in a capture is cut out =================================================================================
 printf 'Spotkanie o dostępie\nhasło: %s\nklucz %s do serwisu\n' "$PW1" "$TOKEN" > "$P/vault/inbox/keep-s.md"
@@ -354,7 +364,7 @@ grep -q "^# Moje zasady dla Claude'a$" "$P/CLAUDE.local.md" && grep -qx -- '- Pi
 N="$TMP/not-set-up"; mkdir -p "$N"; printf 'x\n' > "$N/a.md"
 out="$(in_dir "$N" keep a.md)"; rc=$?
 t '[ $rc -eq 1 ] && [ "$(printf "%s\n" "$out" | head -n 1)" = "$(printf "refused\tsetup")" ] && printf "%s\n" "$out" | grep -q "^place	"' "no hg.json: refused setup and a place line" "rc=$rc $out"
-out="$(CLAUDE_PLUGIN_DATA="$TMP/no-places" in_dir "$N" keep a.md)"
+out="$(HG_RECORD_DATA="$TMP/no-places" in_dir "$N" keep a.md)"
 t '[ "$out" = "$(printf "refused\tsetup")" ]' "no hg.json and no known place: refused setup alone" "$out"
 # The first message in a new folder is a note and "zapisz": the skill writes the capture before the tool says the
 # folder is not set up. The capture goes, with the vault/ it made, so "zacznij" then works there.
@@ -388,7 +398,7 @@ printf 'Moja notatka z intake\n' > "$T2/intake/moja.md"; out="$(in_dir "$T2" kee
 t '[ $rc -eq 0 ] && [ "$(raw_count "$T2")" = 3 ] && [ ! -e "$T2/intake/moja.md" ] && [ "$(inbox_count "$T2")" = 0 ]' "the same own file again: no second source, and it leaves intake/ as a kept file does" "rc=$rc $out"
 
 # ===== 18. the files of this work, the skill, the librarian and the cleaning rules =========================================================================
-out="$(grep -nE '^(from|import) ' "$TOOLS/keep.py" "$TOOLS/solo.py" | grep -vE ':(import (contextlib|datetime|hashlib|io|json|os|re|shutil|subprocess|sys|unicodedata|uuid|gate|kit_registry as kr|raw_add|raw_ref|scan|solo|today_data)( +#.*)?|from pathlib import Path)$')"
+out="$(grep -nE '^(from|import) ' "$TOOLS/keep.py" "$TOOLS/solo.py" | grep -vE ':(import (contextlib|datetime|hashlib|io|json|os|re|shutil|subprocess|sys|tempfile|unicodedata|uuid|gate|kit_registry as kr|raw_add|raw_ref|scan|solo|today_data)( +#.*)?|from pathlib import Path)$')"
 t '[ -z "$out" ]' "keep.py and solo.py import only the standard library and the kit" "$out"
 out="$(grep -rn $'\xe2\x80\x94' "$TOOLS/keep.py" "$PLUGIN/skills/keep" "$PLUGIN/rules/cleaning.md" "$PLUGIN/agents/wiki-librarian.md" "$REPO_ROOT/tests/solo")"
 t '[ -z "$out" ]' "no em dashes in the new files" "$out"
