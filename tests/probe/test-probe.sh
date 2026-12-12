@@ -78,10 +78,24 @@ sys.exit(0 if "hooks" not in d and isinstance(d.get("modules"),list) and len(d["
 out="$(grep -rlE '"type"[[:space:]]*:[[:space:]]*"command"' "$PANEL")"
 [ -z "$out" ] && ok "hg-probe-panel: no command hook anywhere" || bad "hg-probe-panel: no command hook anywhere" "$out"
 out="$(find "$PANEL" -type f \( -name '*.tsx' -o -name '*.ts' -o -name '*.jsx' -o -name '*.js' \) | wc -l | tr -d ' ')"
-[ "$out" = 1 ] && ok "hg-probe-panel: exactly one module file" || bad "hg-probe-panel: exactly one module file" "found $out"
+[ "$out" = 3 ] && ok "hg-probe-panel: the module, its drag area and its tests, no other code" || bad "hg-probe-panel: the module, its drag area and its tests, no other code" "found $out"
 module="$($PY -c 'import json,sys; print(json.load(open(sys.argv[1],encoding="utf-8"))["modules"][0])' "$PHOOKS")"
 [ -f "$PANEL/hooks/$module" ] && ok "the panel module named in hooks.json exists" || bad "the panel module named in hooks.json exists" "$module"
-grep -qF 'hg-probe: panel działa' "$PANEL/hooks/$module" && ok "the panel shows its fixed line" || bad "the panel shows its fixed line"
+# The pane opens on the person's command only: at a session's start the module names the command and the file to watch, no more.
+$PY - "$PANEL/hooks/$module" <<'PY' && ok "a session's start opens no pane and writes no file" || bad "a session's start opens no pane and writes no file"
+import re, sys
+text = open(sys.argv[1], encoding="utf-8").read()
+starts = [re.search(r"on\('%s'.*?\n  \}\)" % name, text, re.S) for name in ("session.start", "classic.SessionStart")]
+sys.exit(0 if all(starts) and not any(re.search(r"ui\.open|fs\.write|\bopen\(|\bsave\(|\brecord\(", s.group(0)) for s in starts) else 1)
+PY
+for key in komenda przeciaganie proces czat edytor okno pamiec daty; do
+  grep -qE "^  \['$key', " "$PANEL/hooks/$module" && grep -qE "^  $key: " "$PANEL/hooks/$module" && ok "the panel has a step and its text: $key" || bad "the panel has a step and its text: $key"
+done
+grep -qF "name: COMMAND" "$PANEL/hooks/$module" && grep -qF "const COMMAND = 'hg-probe-panel'" "$PANEL/hooks/$module" && ok "the panel registers /hg-probe-panel" || bad "the panel registers /hg-probe-panel"
+v="$($PY -c 'import json,sys; print(json.load(open(sys.argv[1],encoding="utf-8"))["version"])' "$PANEL/.claude-plugin/plugin.json" | tr -d '\r')"
+grep -qF "const VERSION = '$v'" "$PANEL/hooks/$module" && ok "the results name the panel plugin's version" || bad "the results name the panel plugin's version" "$v"
+v="$($PY -c 'import json,sys; print(json.load(open(sys.argv[1],encoding="utf-8"))["version"])' "$PROBE/.claude-plugin/plugin.json" | tr -d '\r')"
+grep -qF "Wersja hg-probe: $v." "$SKILL" && ok "the report names the probe plugin's version" || bad "the report names the probe plugin's version" "$v"
 grep -qF '.hg-probe-panel' "$PANEL/hooks/$module" && grep -qF '.hg-probe-panel' "$SKILL" && ok "the panel marker is the one the skill reads" || bad "the panel marker is the one the skill reads"
 grep -qF 'Znacznik wtyczki hg-probe-panel znaleziony' "$SKILL" && ok "the skill reports a found panel marker with its content" || bad "the skill reports a found panel marker with its content"
 grep -qF 'albo ta wtyczka nie została dodana' "$SKILL" && grep -qF 'albo jej kod tu się nie wczytał' "$SKILL" && grep -qF 'Nie zgaduj' "$SKILL" \
@@ -107,7 +121,7 @@ grep -qF -- 'id -un' "$SKILL" && grep -qF -- '$env:USERNAME' "$SKILL" && ok "the
 # --- the guide ----------------------------------------------------------------------------------------
 [ -f "$GUIDE" ] && ok "the guide exists" || bad "the guide exists"
 grep -qxF 'Sprawdź moje środowisko dla hg.' "$GUIDE" && ok "the guide holds the sentence to type" || bad "the guide holds the sentence to type"
-for needle in '/hg-probe:sprawdz' 'hg-probe-report.md' 'hg-probe-panel' 'nieobowiązkowa' 'nową rozmowę' 'JK-G/human-gateway' 'może wyglądać inaczej' 'Code' 'Cowork' 'hg-probe: panel działa'; do
+for needle in '/hg-probe:sprawdz' 'hg-probe-report.md' 'hg-probe-panel' 'nieobowiązkowa' 'nową rozmowę' 'JK-G/human-gateway' 'może wyglądać inaczej' 'Code' 'Cowork' '/hg-probe-panel' 'Nie działa'; do
   grep -qF -- "$needle" "$GUIDE" && ok "the guide names: $needle" || bad "the guide names: $needle"
 done
 
@@ -119,6 +133,7 @@ if command -v claude >/dev/null 2>&1; then
   out="$(claude plugin validate "$REPO_ROOT" 2>&1)"; [ $? -eq 0 ] && ok "marketplace validates" || bad "marketplace validates" "$out"
   out="$(claude plugin validate "$PROBE" 2>&1)"; [ $? -eq 0 ] && ok "hg-probe validates" || bad "hg-probe validates" "$out"
   out="$(claude plugin validate "$PANEL" 2>&1)"; [ $? -eq 0 ] && ok "hg-probe-panel validates" || bad "hg-probe-panel validates" "$out"
+  out="$(claude plugin test "$PANEL" 2>&1)"; [ $? -eq 0 ] && ok "the panel's own tests pass" || bad "the panel's own tests pass" "$out"
 else
   echo "n/a  - claude is not installed here, plugin validation not run"
 fi
