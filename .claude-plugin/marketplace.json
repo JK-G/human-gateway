@@ -16,7 +16,7 @@
     {
       "name": "hg-probe-panel",
       "source": "./plugins/hg-probe-panel",
-      "description": "An optional second step after hg-probe: it opens a small pane beside the chat with one fixed line and leaves a marker the hg-probe report picks up. Kept apart so a surface that refuses it tells nothing about plugins in general."
+      "description": "An optional second step after hg-probe: /hg-probe-panel opens a pane beside the chat that walks through eight checks and leaves the results for the hg-probe report. Nothing opens on its own. Kept apart so a surface that refuses it tells nothing about plugins in general."
     }
   ]
 }
